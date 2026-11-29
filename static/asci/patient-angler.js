@@ -80,6 +80,10 @@ const PatientAngler = (() => {
   const SEPIA = swatch('#3e3025', '#6a5444'); // the lines of his face: his eye and his smile
   const LIGHT = INK.map((_, k) => (k >= GREY && k < GREY + NL ? (k - GREY) / (NL - 1) : k >= SKIN && k < SKIN + 4 ? 0.82 : 0.3)); // how pale each colour is
   const tone = (L, th = 0.5) => GREY + Math.max(0, Math.min(NL - 1, Math.floor(L * (NL - 1) + th)));
+  // The paper's own tone, and that tone thinning away at the end, in five
+  // see-through steps: THIN + 1, the faintest, to THIN + 5.
+  const PAPER = 0.92, PAPER_RGB = [1, 3, 5].map((k) => parseInt(warm(PAPER).slice(k, k + 2), 16)).join(',');
+  const THIN = swatch(...[1, 2, 3, 4, 5].map((k) => `rgba(${PAPER_RGB},${(k / 6).toFixed(3)})`)) - 1;
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, STAR, COLON, PLUS, LT, GT, VEE, HAT, QUOTE, OPEN, CLOSE, HASH, SEMI, RING] = code("|/\\_-'`,.~*:+<>v^\"()#;o");
@@ -242,7 +246,12 @@ const PatientAngler = (() => {
   const RINGS = [[1.78, 0.45], [2.38, 0.45], [T.tug + 0.15, 1], [4.6, 0.6], [T.release + 0.05, 0.55]];
   const SPREAD = 0.06; // how fast a ring widens, in painting heights a story second
   const RUN = 0.62;    // story seconds the last ring takes to cross the whole screen
-  const LOOSE = 0.42;  // and how long, at most, the painting takes to loosen and go behind it
+  // Behind it the painting gives way in blots, as ink loosens in water. The
+  // blots start about BLOT apart and spread for up to SOAK story seconds,
+  // until they merge; where one has reached, the ink pales to the paper's own
+  // tone over PALE of THINS story seconds, and the paper then thins away to
+  // the page. Far from the line, where the ring comes late, both are shorter.
+  const BLOT = 0.12, SOAK = 0.25, THINS = 0.4, PALE = 0.25;
 
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const rand = mulberry32(seed), R = (a, b) => a + (b - a) * rand();
@@ -580,40 +589,62 @@ const PatientAngler = (() => {
 
     // ----- The handover: the last ring, and the painting loosening behind it.
     // How far out from the line each half cell is, as a share of the way to
-    // the farthest corner of the screen; when the ring reaches it (story
-    // time); which way its ink drifts as it loosens; and how long it lasts.
-    const reach = new Float32Array(N), arrive = new Float32Array(N), driftX = new Float32Array(N), driftY = new Float32Array(N), lasts = new Float32Array(N);
+    // the farthest corner of the screen: the ring passes it at T.last + reach
+    // * RUN. When a blot reaches it after that (story time), and how long it
+    // then takes to thin away; and the same for the fisherman, whose blots
+    // start only once the ring has crossed the whole screen, so he goes last.
+    const reach = new Float32Array(N), arrive = new Float32Array(N), lasts = new Float32Array(N), hisArrive = new Float32Array(N), hisLasts = new Float32Array(N);
     const RFLAT = 0.5; // the last ring is a little rounder than the others, and so reaches the sky sooner
-    const far = Math.max(...[[x0, y0], [x0 + Wv, y0], [x0, bottom], [x0 + Wv, bottom]].map(([x, y]) => Math.hypot(x - ENTRY[0], (y - ENTRY[1]) / RFLAT)));
+    const reachOf = (x, y) => Math.hypot(x - ENTRY[0], (y - ENTRY[1]) / RFLAT);
+    const far = Math.max(...[[x0, y0], [x0 + Wv, y0], [x0, bottom], [x0 + Wv, bottom]].map(([x, y]) => reachOf(x, y)));
     const CREST = 0.014 / far; // how wide the white crest of the ring is
-    for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
-      const x = X(c), y = Y(h);
-      reach[p] = Math.hypot(x - ENTRY[0], (y - ENTRY[1]) / RFLAT) / far;
-      arrive[p] = T.last + reach[p] * RUN;
-      if (figure[0][p] || figure[1][p]) arrive[p] = Math.max(arrive[p], T.end - LOOSE - 0.06 + 0.06 * hash(c, h + 9)); // the fisherman last
-      const a = noise(x * 9, y * 9) * 6.28 * 2; // the ink swirls a little as it goes
-      driftX[p] = Math.cos(a) * 4; driftY[p] = Math.sin(a) * 4 + 1.5;
-      lasts[p] = 0.3 + 0.7 * (0.65 * hash(c, h + 31) + 0.35 * noise(x * 60 + 40, y * 60)); // fine grained, as ink breaks up in water
+    const HIS = T.last + RUN, GONE = T.end - 0.04, REST = GONE - 0.07; // when his blots start; when the last of him is gone, and the rest of the painting a little before
+    // The blots: one in each square BLOT across, somewhere in it, some
+    // stronger than others, each a soft round dab of water. Where they gather
+    // thickest the painting goes first; they spread and merge, and the gaps
+    // between them shrink and go last.
+    const wet = new Float32Array(N); // how thickly the blots gather at each half cell
+    const dc = Math.ceil(1.5 * BLOT * PU), dh = Math.ceil(1.5 * BLOT * PH), S2 = (0.5 * BLOT) ** 2;
+    for (let by = y0 - BLOT; by < bottom + BLOT; by += BLOT) for (let bx = x0 - BLOT; bx < x0 + Wv + BLOT; bx += BLOT) {
+      const cx = bx + R(0.15, 0.85) * BLOT, cy = by + R(0.15, 0.85) * BLOT, w = R(0.7, 1), c0 = Math.floor(toC(cx)), h0 = Math.floor((cy - y0) * PH);
+      for (let h = Math.max(0, h0 - dh); h <= Math.min(H2 - 1, h0 + dh); h++) for (let c = Math.max(0, c0 - dc); c <= Math.min(cols - 1, c0 + dc); c++) {
+        const dx = X(c) - cx, dy = Y(h) - cy;
+        wet[h * cols + c] += w * Math.exp(-(dx * dx + dy * dy) / S2);
+      }
     }
-    const held = new Uint8Array(N), heldG = new Uint8Array(C), heldI = new Uint8Array(C);
+    // How soon a blot reaches each half cell, as a share of SOAK: the share of
+    // the screen that is wetter, so that the blots take it up at an even pace.
+    let dry = Infinity, wettest = 0;
+    for (const v of wet) { dry = Math.min(dry, v); wettest = Math.max(wettest, v); }
+    const bin = (v) => Math.min(255, Math.floor(((v - dry) / (wettest - dry || 1)) * 256)), wetter = new Float32Array(257);
+    for (const v of wet) wetter[bin(v)]++;
+    for (let b = 255; b >= 0; b--) wetter[b] += wetter[b + 1]; // how many are in this bin or a wetter one
+    for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
+      const x = X(c), y = Y(h), k = clamp01(wetter[bin(wet[p]) + 1] / N + 0.2 * (noise(x * 16, y * 16) - 0.5)); // the blots' edges are uneven
+      reach[p] = reachOf(x, y) / far;
+      const ring = T.last + reach[p] * RUN, room = Math.min(1, (REST - ring) / (SOAK + THINS)); // far out, the ring comes late and there is less time
+      arrive[p] = ring + 0.01 + room * SOAK * k; lasts[p] = room * THINS;
+      hisArrive[p] = HIS + 0.6 * (GONE - HIS) * k; hisLasts[p] = 0.4 * (GONE - HIS); // he has less time: his blots spread for longer, so that his ink loosens bit by bit
+    }
+    const wisped = new Uint8Array(N); // where the wisps of his hair are, this frame: they go with him
+    const his = (p) => figure[0][p] || figure[1][p] || wisped[p];
+    // How far a half cell has thinned at story time s: 0 untouched, 1 gone.
+    const thinned = (p, s) => (his(p) ? (s - hisArrive[p]) / hisLasts[p] : (s - arrive[p]) / lasts[p]);
     function loosen(s) {
-      held.set(paint); heldG.set(glyph); heldI.set(ink);
       const front = (s - T.last) / RUN; // the ring, as far out as reach
-      for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
-        const a = (s - arrive[p]) / LOOSE;
-        if (a <= 0) continue;
-        if (s > T.end - 0.03) { paint[p] = 0; continue; }
-        if (front - reach[p] < CREST) { if (paint[p]) paint[p] = tone(0.98); continue; } // the white crest of the ring, as it passes
-        const sc = Math.max(0, Math.min(cols - 1, Math.round(c + driftX[p] * a ** 1.5))), sh = Math.max(0, Math.min(H2 - 1, Math.round(h + driftY[p] * a ** 1.5)));
-        const was = held[sh * cols + sc];
-        paint[p] = !was || a > lasts[p] * (0.45 + 0.55 * (1 - LIGHT[was])) ? 0 : was; // pale washes go first, the ink lingers
+      for (let p = 0; p < N; p++) {
+        if (!paint[p]) continue;
+        const a = thinned(p, s);
+        if (a <= 0) { if (front > reach[p] && front - reach[p] < CREST && !his(p)) paint[p] = tone(0.98); continue; } // the white crest of the ring, as it passes behind him
+        if (a < PALE) paint[p] = tone(lerp(LIGHT[paint[p]], PAPER, smooth(0, PALE, a))); // the ink pales to the paper's own tone
+        else if (a < 1) { const q = Math.floor(((a - PALE) / (1 - PALE)) * 6); paint[p] = q ? THIN + 6 - q : tone(PAPER); } // and the paper thins to the page
+        else paint[p] = 0;
       }
       for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
-        const p = r * 2 * cols + c;
-        if (s <= arrive[p]) continue;
-        if (!paint[p] && !paint[p + cols]) { glyph[i] = 32; continue; }
-        const a = (s - arrive[p]) / LOOSE, sc = Math.max(0, Math.min(cols - 1, Math.round(c + driftX[p] * a ** 1.5))), sr = Math.max(0, Math.min(rows - 1, Math.round(r + (driftY[p] * a ** 1.5) / 2)));
-        glyph[i] = heldG[sr * cols + sc]; ink[i] = heldI[sr * cols + sc];
+        if (glyph[i] === 32) continue;
+        const a = Math.min(thinned(r * 2 * cols + c, s), thinned((r * 2 + 1) * cols + c, s)); // a character pales with the later half of its cell, and goes once that is plain paper
+        if (a >= PALE) glyph[i] = 32;
+        else if (a > 0) ink[i] = tone(lerp(LIGHT[ink[i]], PAPER, smooth(0, PALE, a)));
       }
       const rho = front * far; // and in strokes, at its front
       if (rho > 0 && rho < far * 1.05) {
@@ -684,6 +715,7 @@ const PatientAngler = (() => {
         // The wisps at the end of his hair: each a line of ink one half cell
         // thick, a little paler toward its tip, which stirs in the breeze, the
         // rest of it lying still. They lie behind the shrubs.
+        wisped.fill(0);
         for (const { dark, pts, phase } of wisps) {
           const xa = pts[0][0], xb = pts[pts.length - 1][0];
           for (let c = Math.max(0, Math.floor(toC(xa))), last = -1; c <= Math.min(cols - 1, Math.floor(toC(xb))); c++) {
@@ -693,7 +725,7 @@ const PatientAngler = (() => {
             for (let k = last < 0 ? h : Math.min(h, last + 1); k <= (last < 0 ? h : Math.max(h, last - 1)); k++) { // down (or up) from where it was in the last column, so that it never breaks
               const p = k * cols + c;
               if (k < 0 || k >= H2 || (what[p] && what[p] !== HAIRS && what[p] !== TRAIL) || kind[p] === SHRUB || LIGHT[paint[p]] <= L) continue;
-              paint[p] = tone(L);
+              paint[p] = tone(L); wisped[p] = 1;
               if (figG[(k >> 1) * cols + c] === 32) glyph[(k >> 1) * cols + c] = 32;
             }
             last = h;
