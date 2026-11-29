@@ -396,7 +396,7 @@ const VeiledZither = (() => {
         if (u * u + v * v <= 1) fig[i] = v < -0.1 ? LIGHT + 9 : LIGHT + 4;
       });
     }
-    const held = new Uint8Array(H); // what the musician covers this frame: the rings pass behind the figure
+    const held = new Uint8Array(H); // what the musician covers this frame (1, or 2 for the hair): the rings pass behind the figure
 
     // The veil's long tail, the hair, a sleeve and a ribbon all stream left from where they are held, along
     // a spine whose ripples run out to the free end. `spine` is a list of points; a ripple `amp` pixels
@@ -418,14 +418,26 @@ const VeiledZither = (() => {
       VEIL_W.push(lerp(18, 54, smooth(0, 0.7, u)) * Math.sqrt(Math.max(0, 1 - smooth(0.78, 1.02, u) ** 2)) + 2);
     }
     const veilNow = new Float32Array(VEIL.length), veilPoly = new Float32Array(VEIL.length * 2);
-    // The hair: one long lock from under the veil out to the left, and finer strands beside it, too fine to paint.
-    const LOCK = [346, 692, 194, 712], WISPS = [[342, 699, 172, 722], [348, 705, 226, 730], [344, 688, 238, 700]];
-    const strand = new Float32Array(24), strandNow = new Float32Array(24);
-    const wavy = (c, r, ch, colour) => put(c, r, ch === DASH || ch === LOW ? WAVE : ch, colour); // hair runs in waves, not straight lines
-    const flow = (x0, y0, x1, y1, t, phase) => { // a strand's spine now, streaming in the breeze in waves
-      for (let j = 0; j < 12; j++) { const u = j / 11; strand[j * 2] = lerp(x0, x1, u); strand[j * 2 + 1] = lerp(y0, y1, u) + 6 * u * Math.sin(u * 9 + phase); }
-      return ripple(strand, 9, 4.4, t, phase, strandNow);
+    // The hair: long dark locks from beneath the veil, parting as they stream out to the left, traced from the
+    // painting. Each is a curve (a cubic) from its root under the veil to its free end, how thick it is at the root,
+    // and where its ripple is, so that the locks ripple a little out of step.
+    const LOCKS = [
+      [352, 684, 280, 690, 228, 716, 236, 692, 3.5, 0],   // the upper lock, its end hooking up
+      [350, 694, 290, 700, 230, 722, 174, 716, 3, 0.6],   // the longest and finest
+      [350, 701, 300, 722, 250, 742, 204, 736, 7, 1.2],   // the main mass, the heaviest
+      [348, 707, 310, 730, 270, 746, 244, 742, 3.5, 1.8], // a short one below it
+    ];
+    const FORKS = [[1, 12, -20, 9], [2, 13, -16, -7]]; // finer strands parting from a lock near its end: which lock, from which of its points, and how far
+    const SEGS = 15, lockAt = new Float32Array(SEGS * 2 + 2), lockNow = new Float32Array(SEGS * 2 + 2);
+    const lock = ([x0, y0, x1, y1, x2, y2, x3, y3, , phase], t) => { // a lock's spine now, rippling in the breeze
+      for (let j = 0; j <= SEGS; j++) {
+        const u = j / SEGS, v = 1 - u, a = v * v * v, b = 3 * u * v * v, c = 3 * u * u * v, d = u * u * u;
+        lockAt[j * 2] = a * x0 + b * x1 + c * x2 + d * x3;
+        lockAt[j * 2 + 1] = a * y0 + b * y1 + c * y2 + d * y3;
+      }
+      return ripple(lockAt, 7, 4.4, t, phase, lockNow);
     };
+    const wavy = (c, r, ch, colour) => put(c, r, ch === DASH || ch === LOW ? WAVE : ch, colour); // hair runs in waves, not straight lines
     const SLEEVE = [], SLEEVE_W = []; // the right sleeve, streaming left from the forearm
     for (let j = 0; j <= 10; j++) { const u = j / 10; SLEEVE.push(lerp(316, 112, u), lerp(758, 752, u) + 8 * u * u); SLEEVE_W.push(lerp(15, 5, u ** 0.8)); }
     const sleeveNow = new Float32Array(SLEEVE.length), sleevePoly = new Float32Array(SLEEVE.length * 2);
@@ -543,15 +555,26 @@ const VeiledZither = (() => {
       polygon(veilPoly, (i, x, y, c, l) => { paint[i] = SHEER[paint[i]]; glyph[(l >> 1) * cols + c] = 32; });
       // what never moves: the hat, the veil over the face, the robe and the lap
       for (let i = 0; i < H; i++) if (fig[i]) { paint[i] = fig[i]; held[i] = 1; }
-      // the lock of hair, from under the veil, out to the left; its last stretch is left to the strokes below
-      flow(...LOCK, t, 0);
-      for (let j = 0; j < 9; j++) rod(strandNow[j * 2], strandNow[j * 2 + 1], strandNow[j * 2 + 2], strandNow[j * 2 + 3], lerp(5, 1.5, j / 9), lerp(5, 1.5, (j + 1) / 9), hold(GREEN + 1));
       // the right sleeve, wide, hanging from the forearm and streaming left
       rod(342, 716, 305, 762, 15, 12, (i, q, side) => { paint[i] = side < -0.3 ? LIGHT + 10 : LIGHT + 8; held[i] = 1; });
       polygon([326, 742, 312, 760, 296, 792, 262, 806, 276, 778, 300, 750], hold(LIGHT + 7));
       ripple(SLEEVE, 7, 3.6, t, 1.3, sleeveNow);
       band(sleeveNow, (j) => SLEEVE_W[j], sleevePoly);
       polygon(sleevePoly, (i, x) => { paint[i] = x < 160 ? SHEER[SHEER[paint[i]]] : LIGHT + 9; held[i] = 1; });
+      // the hair, over the shoulder and the sleeve: each lock tapers to a single strand, a sheen along the upper side
+      // of its thick part, and nothing of it over the veil that hides the face. Its last stretch is left to the strokes below.
+      for (const L of LOCKS) {
+        lock(L, t);
+        for (let j = 0; j < SEGS - 1; j++) {
+          const ra = L[8] * (1 - (j / SEGS) ** 1.6), rb = L[8] * (1 - ((j + 1) / SEGS) ** 1.6);
+          rod(lockNow[j * 2], lockNow[j * 2 + 1], lockNow[j * 2 + 2], lockNow[j * 2 + 3], ra, rb, (i, q, side, c, l) => {
+            const y = wy(l);
+            if (y < 712 && wx(c) > lerp(338, 344, (y - 664) / 48)) return;
+            paint[i] = side < -0.45 && lerp(ra, rb, q) * k > 0.8 ? GREEN + 4 : GREEN + 1;
+            held[i] = 2;
+          });
+        }
+      }
       // the left arm and its sleeve
       rod(430, 716, 470, 742, 14, 12, (i, q, side) => { paint[i] = side > 0.3 ? LIGHT + 7 : LIGHT + 9; held[i] = 1; });
       rod(470, 742, 462, 762, 12, 10, hold(LIGHT + 8));
@@ -579,11 +602,12 @@ const VeiledZither = (() => {
       };
       hand(lx, STOP[1] + (flat ? 2 : 0));
       hand(rx, ry + (flat ? 2 : 0));
-      // a dark edge round the figure, heavier on the side away from the sun, so it stands clear of the bright air
+      // a dark edge round the pale figure, heavier on the side away from the sun, so it stands clear of the bright air;
+      // the hair is dark already, and an edge would only thicken its strands
       for (let l = 0, i = 0; l < lines; l++) for (let c = 0; c < cols; c++, i++) {
         if (held[i]) continue;
-        if ((c > 0 && held[i - 1]) || (l > 0 && held[i - cols])) paint[i] = DUSK[1][paint[i]];
-        else if ((c < cols - 1 && held[i + 1]) || (l < lines - 1 && held[i + cols])) paint[i] = DUSK[0][paint[i]];
+        if ((c > 0 && held[i - 1] === 1) || (l > 0 && held[i - cols] === 1)) paint[i] = DUSK[1][paint[i]];
+        else if ((c < cols - 1 && held[i + 1] === 1) || (l < lines - 1 && held[i + cols] === 1)) paint[i] = DUSK[0][paint[i]];
       }
       // nothing of the forest shows through the figure; then the figure's own characters
       for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) if (held[r * 2 * cols + c] || held[(r * 2 + 1) * cols + c]) glyph[i] = 32;
@@ -591,11 +615,12 @@ const VeiledZither = (() => {
       // the veil's upper edge catching the sun, and its shaded lower edge
       for (let j = 4; j < 16; j += 3) line(veilNow[j * 2], veilNow[j * 2 + 1] - VEIL_W[j] * 0.95, veilNow[j * 2 + 6], veilNow[j * 2 + 7] - VEIL_W[j + 3] * 0.95, LIGHT + 11);
       for (let j = 6; j < 15; j += 4) line(veilNow[j * 2], veilNow[j * 2 + 1] + VEIL_W[j] * 0.9, veilNow[j * 2 + 4], veilNow[j * 2 + 5] + VEIL_W[j + 2] * 0.9, LIGHT + 4);
-      // the finer strands of hair, and the lock's tip, as strokes over whatever is behind them
-      for (const [w, phase] of [[LOCK, 0], ...WISPS.map((w, n) => [w, 1.1 + n])]) {
-        flow(...w, t, phase);
-        for (let j = w === LOCK ? 8 : 1; j < 11; j++) line(strandNow[j * 2], strandNow[j * 2 + 1], strandNow[j * 2 + 2], strandNow[j * 2 + 3], GREEN + 1, 0, wavy);
-      }
+      // the ends of the locks, and the finer strands parting from them, too fine to paint: wisps of strokes
+      LOCKS.forEach((L, n) => {
+        lock(L, t);
+        line(lockNow[SEGS * 2 - 2], lockNow[SEGS * 2 - 1], lockNow[SEGS * 2], lockNow[SEGS * 2 + 1], GREEN + 1, 0, wavy);
+        for (const [m, j, dx, dy] of FORKS) if (m === n) line(lockNow[j * 2], lockNow[j * 2 + 1], lockNow[j * 2] + dx, lockNow[j * 2 + 1] + dy, GREEN + 1, 0, wavy);
+      });
       // the strings, and their sound: ripples running out from where each note was plucked, or all along them in the sweep
       const row = Math.floor(sy(lerp(y0, y1, 0.5) + face * 0.5) / 2), beat = Math.floor(t * 20);
       for (let c = Math.ceil(sx(x0 + 4)); c < sx(x1 - 10); c++) {
