@@ -14,9 +14,10 @@
  * stronger gust tips the umbrella further and the grip tightens; as it eases,
  * the head rises to level and the eyes open, looking left. Three small birds
  * in the upper right fly off through the right edge, one after another. Then
- * a last gust lifts the ink off the paper from the left in streaks of wash
- * and carries it out through the right edge with the rain, the red umbrella
- * last, to show the page. Five seconds (LENGTH, below).
+ * a last gust peels the painting off from the left in flakes of ink and wash
+ * shaped like brush strokes, which lift, curl and thin as they blow away to
+ * the right, the calligraphy and the red umbrella last, to show the page.
+ * Five seconds (LENGTH, below).
  *
  * The camera never moves. The whole of it is a pure function of time:
  * createScene().render(t) fills a grid of characters and the colours behind
@@ -33,8 +34,8 @@ const WindWanderer = (() => {
     ease: 4.5,   // the gust eases, and the head starts to rise
     open: 5.3,   // the eyes start to open
     level: 6.5,  // the head is level and the eyes are open, looking left; the birds fly off (BIRDS), the last gone by 9.0, and the figure holds still
-    last: 10.0,  // the clip is over: a last, stronger gust lifts the ink off the paper, from the left
-    end: 11.3,   // and has carried all of it out through the right edge
+    last: 10.0,  // the clip is over: a last, stronger gust peels the painting off, from the left
+    end: 11.3,   // and has carried all of it away
   };
   // It is played faster than that. LENGTH is how many seconds the whole of it
   // takes on screen, and SPEED how many times faster than the story that is.
@@ -58,11 +59,13 @@ const WindWanderer = (() => {
   const tone = (L) => GREY + (L <= 0 ? 0 : L >= 1 ? NL - 1 : Math.round(L * (NL - 1)));
   const RUST = swatch('#2b1517', '#3b1c1e', '#4b2424', '#5d2e2b', '#714039', '#8a5850'); // the canopy, from its darkest fold to its ribs
   const DROP = swatch('rgba(52,51,58,0.34)', 'rgba(232,231,236,0.32)', 'rgba(116,50,44,0.45)'); // rain over the paper, over the robes, and the few red-brown streaks
-  // The painting carried off at the end, thinning as it goes: four greys,
-  // each in four strengths, and the canopy's red-brown in the same four.
-  const FLYING = [0.06, 0.32, 0.62, 0.95], THINS = [0.85, 0.62, 0.4, 0.2];
-  const FLY = swatch(...FLYING.flatMap((L) => THINS.map((a) => css(shade(L), a))));
-  const FLYR = swatch(...THINS.map((a) => `rgba(84,38,37,${a})`));
+  // The painting carried off at the end, thinning as it goes: the greys in FL
+  // lightnesses and the canopy's red-brown in two shades, each in FA
+  // strengths short of solid (solid is the colour itself).
+  const FL = 16, FA = 8;
+  const thin = (rgb) => Array.from({ length: FA }, (_, a) => css(rgb, +((a + 1) / (FA + 1)).toFixed(3)));
+  const FLY = swatch(...Array.from({ length: FL }, (_, i) => thin(shade(i / (FL - 1)))).flat());
+  const FLYR = swatch(...thin([59, 28, 30]), ...thin([93, 46, 43]));
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVY, OPEN, SHUT, LESS, VEE, HAT, RING, KNOT, AT] = code("|/\\_-'`,.~()<v^o%@");
@@ -143,11 +146,23 @@ const WindWanderer = (() => {
     [0.55, 0.4, 0.06, 0.96], [0.45, 0.4, 0.96, 0.96],                        // falling to the left and to the right
     [0.42, 0.0, 0.58, 0.14], [0.78, 0.24, 0.6, 0.6],                          // a dot at the top, a short hook
   ];
-  // The last gust: each half row starts within JIT story seconds of T.last;
-  // its front takes FRONT seconds to cross the screen; what it lifts flies
-  // right at ACC screen widths a second squared. The umbrella lifts U_LAG
-  // after T.last, once most of the rest has gone, and flies at U_ACC.
-  const JIT = 0.3, FRONT = 0.5, ACC = 1.4, U_LAG = 0.55, U_ACC = 3.5;
+  // The last gust peels the painting off as flakes of ink and wash shaped like
+  // brush strokes: cut about FLAKE[0] painting heights apart across and
+  // FLAKE[1] apart down, each slanting up to the right, blunt at the end the
+  // wind comes from and TAPER narrower at the other. The gust's ragged
+  // front reaches the right edge FRONT story seconds after T.last. Each flake
+  // it reaches lifts, blows right and up, turns, curls and thins from its
+  // edges in, within LIFE story seconds where it is dark ink and PAPER times
+  // that where it is bare paper. The umbrella's canopy holds until HOLD after
+  // T.last and then peels from its left end; the calligraphy and the seal hold
+  // until MARKS.
+  const FLAKE = [0.15, 0.065], TAPER = 0.4, FRONT = 0.6, RAG = 0.12, LIFE = 0.6, PAPER = 0.6, HOLD = 0.55, MARKS = 0.62;
+  // A flake's flight, in screen widths after tau story seconds aloft: right
+  // DRIFT[0] tau + DRIFT[1] tau^2, up RISE[0] tau + RISE[1] tau^2. Over its
+  // life it is drawn out along its length by up to STRETCH, and it bends as it
+  // curls: its ends swing across by up to BEND of its half length, further as
+  // it is drawn out.
+  const DRIFT = [0.3, 1], RISE = [0.06, 0.36], STRETCH = 0.5, BEND = 0.7;
 
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const rand = mulberry32(seed), R = (a, b) => a + (b - a) * rand();
@@ -452,55 +467,169 @@ const WindWanderer = (() => {
       ink[i] = tone(0.03); bold[i] = 1;
     }
 
-    // The ending: the last gust lifts the ink off the paper. Each half row is
-    // a streak with its own start, and along it the gust arrives a little
-    // later to the right. Whatever it lifts leaves its place empty and flies
-    // right as a streak, thinning as it goes (pale paper sooner than ink),
-    // drawn over whatever has not gone yet where it is darker. The red
-    // umbrella holds on longest, then lifts all of a piece and is carried
-    // across and out through the right edge last.
-    const startOf = new Float32Array(H2);
-    for (let h = 0; h < H2; h++) startOf[h] = JIT * (0.65 * noise(h * 0.31, seed * 7.1) + 0.35 * hash(h >> 1, seed + 91));
-    const srcPaint = new Uint8Array(N), srcGlyph = new Uint8Array(cols * rows), srcInk = new Uint8Array(cols * rows), srcWhat = new Uint8Array(N);
-    const weight = new Float32Array(N), weightG = new Float32Array(cols * rows); // how strongly each cell holds what is there now
-    const light = new Float32Array(INK.length).fill(0.5), opaque = new Float32Array(INK.length).fill(1); // each colour's lightness, and how solid
-    for (let i = 0; i < NL; i++) light[GREY + i] = i / (NL - 1);
-    for (let i = 0; i < 6; i++) light[RUST + i] = 0.1 + 0.05 * i;
-    FLYING.forEach((L, j) => THINS.forEach((a, k) => { light[FLY + j * 4 + k] = L; opaque[FLY + j * 4 + k] = a; }));
-    THINS.forEach((a, k) => { light[FLYR + k] = 0.15; opaque[FLYR + k] = a; });
-    const flyColour = (k, gone) => { // a colour carried off, thinned by how far it has gone (0 to 1); bare paper is thin from the start
-      const L = light[k], a = Math.min(3, Math.floor(gone * 4) + (L > 0.8 ? 1 : 0));
-      if (k >= RUST && k < RUST + 6) return FLYR + a;
-      return FLY + 4 * (L < 0.2 ? 0 : L < 0.47 ? 1 : L < 0.8 ? 2 : 3) + a;
-    };
-    const holds = (k) => (1 - light[k]) * opaque[k] + 0.001; // darker and more solid things win where streaks cross
-    const flight = (tau, umb) => (umb ? U_ACC : ACC) * tau * tau * cols; // columns gone after tau story seconds aloft
-    function carryOff(s) {
-      srcPaint.set(paint); srcGlyph.set(glyph); srcInk.set(ink); srcWhat.set(what);
-      const aloft = (h, c, umb) => s - T.last - (umb ? U_LAG + startOf[h] * 0.5 : startOf[h] + (FRONT * c) / cols);
-      for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) { // what has gone leaves its place empty
-        if (aloft(h, c, srcWhat[p] === UMB) > 0) { paint[p] = 0; weight[p] = 0; } else weight[p] = holds(paint[p]);
+    // The ending: the last gust peels the painting off. It is cut once into
+    // flakes: seeds on a jittered grid, each with its own slant and size, and
+    // each half cell goes to the seed nearest it, measured along and across
+    // that slant and narrower toward the tail, from a point pushed about by
+    // noise so that the edges come out ragged. `core` is how deep inside its
+    // flake a half cell lies, streaked along the slant like dry brush and
+    // fuller at the end the wind comes from, so that a flake thins from its
+    // edges and its tail in.
+    const k2 = aspect / 2; // a half row's height, in columns
+    const GX = Math.max(4, FLAKE[0] * PU), GY = Math.max(2, FLAKE[1] * PU); // the seeds' spacing, in columns
+    const gw = Math.ceil(cols / GX) + 3, gh = Math.ceil((H2 * k2) / GY) + 5, nF = gw * gh, SEED = 11;
+    const seeds = new Float32Array(nF * SEED); // per flake: where it is, its slant (cos, sin), its half length and half width, how fast it turns and curls over, how far it bends, how fast it blows and rises
+    for (let f = 0; f < nF; f++) {
+      const ang = R(-0.75, -0.2), size = R(0.75, 1.3);
+      seeds.set([((f % gw) - 1 + R(0.1, 0.9)) * GX, (Math.floor(f / gw) - 2 + R(0.1, 0.9)) * GY, Math.cos(ang), Math.sin(ang), 0.6 * GX * size, 0.6 * GY * size, R(-2, 1.2), R(1.5, 4.5), R(-1, 0.5), R(0.75, 1.25), R(0.6, 1.4)], f * SEED);
+    }
+    const flake = new Int32Array(N), core = new Float32Array(N);
+    for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
+      const x = c + 0.5, y = (h + 0.5) * k2, nx = x / GY, ny = y / GY;
+      const wx = x + GY * (0.8 * noise(nx * 0.6, ny * 0.6 + 40) + 0.35 * noise(nx * 2.5, ny * 2.5 + 90) - 0.575);
+      const wy = y + GY * (0.8 * noise(nx * 0.6 + 20, ny * 0.6) + 0.35 * noise(nx * 2.5 + 50, ny * 2.5) - 0.575);
+      const gi = Math.floor(wx / GX) + 1, gj = Math.floor(wy / GY) + 2;
+      let d1 = Infinity, d2 = Infinity, f = 0, fu = 0, fv = 0;
+      for (let j = Math.max(0, gj - 2); j <= Math.min(gh - 1, gj + 2); j++) for (let i = Math.max(0, gi - 1); i <= Math.min(gw - 1, gi + 1); i++) {
+        const o = (j * gw + i) * SEED, dx = wx - seeds[o], dy = wy - seeds[o + 1], u = (dx * seeds[o + 2] + dy * seeds[o + 3]) / seeds[o + 4];
+        const v = (dy * seeds[o + 2] - dx * seeds[o + 3]) / (seeds[o + 5] * (1 - TAPER * (u < -1 ? -1 : u > 1 ? 1 : u))), d = u * u + v * v;
+        if (d < d1) { d2 = d1; d1 = d; f = j * gw + i; fu = u; fv = v; } else if (d < d2) d2 = d;
       }
-      for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
-        const p = (r * 2 + 1) * cols + c;
-        if (aloft(r * 2 + 1, c, srcWhat[p] === UMB) > 0) { glyph[i] = 32; weightG[i] = 0; } else weightG[i] = glyph[i] > 32 ? holds(ink[i]) : 0;
-      }
-      for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) { // and flies right as a streak
-        const umb = srcWhat[p] === UMB, tau = aloft(h, c, umb);
-        if (tau <= 0) continue;
-        const x1 = c + flight(tau, umb), x0 = c + flight(Math.max(0, tau - 0.07), umb), gone = (x1 - c) / cols;
-        const k0 = srcPaint[p], fade = gone * (umb ? 1 : light[k0] > 0.8 ? 4 : 1.6);
-        if (fade >= 1 || x0 >= cols) continue;
-        const k = flyColour(k0, fade), wk = holds(k);
-        for (let x = Math.max(0, Math.floor(x0)), e = Math.min(cols - 1, Math.floor(x1), Math.floor(x0) + (light[k0] > 0.8 ? 4 : 14)); x <= e; x++) { // bare paper in short smudges, ink in long streaks
-          const q = h * cols + x;
-          if (wk > weight[q]) { paint[q] = k; weight[q] = wk; }
+      const edge = 1 - Math.sqrt(d1 / d2); // 0 where two flakes meet, toward 1 at the seed
+      core[p] = clamp01(edge * (1.4 - 0.4 * (fu < -1 ? -1 : fu > 1 ? 1 : fu)) + 0.6 * (noise(fu * 1.2 + f * 7.3, fv * 1.8 + f * 3.1) - 0.5));
+      flake[p] = f;
+    }
+    // Tidy the cut: a half cell all but cut off from its own flake (a thin
+    // tongue of it, or a stray) joins the flake most of its neighbours are
+    // in, so that no flake leaves specks of the page in the paper ahead of it.
+    const was = new Int32Array(N);
+    for (let pass = 0; pass < 2; pass++) {
+      was.set(flake);
+      for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
+        let same = 0, most = 0, best = was[p];
+        for (let dh = -1; dh <= 1; dh++) for (let dc = -1; dc <= 1; dc++) {
+          if ((!dh && !dc) || !inside(c + dc, h + dh)) continue;
+          const g = was[p + dh * cols + dc];
+          if (g === was[p]) { same++; continue; }
+          let n = 0;
+          for (let eh = -1; eh <= 1; eh++) for (let ec = -1; ec <= 1; ec++) if ((eh || ec) && inside(c + ec, h + eh) && was[p + eh * cols + ec] === g) n++;
+          if (n > most) { most = n; best = g; }
         }
-        if ((h & 1) === 0) continue; // the characters go with the lower half of their cell
-        const i = (h >> 1) * cols + c;
-        if (srcGlyph[i] <= 32 || fade > 0.7) continue;
-        const x = Math.floor(x1), g = (h >> 1) * cols + x, kg = flyColour(srcInk[i], fade), wg = holds(kg);
-        if (x < cols && wg > weightG[g]) { glyph[g] = x1 - c > 1.5 ? (hash(c, h) < 0.6 ? DASH : WAVY) : srcGlyph[i]; ink[g] = kg; bold[g] = 0; weightG[g] = wg; }
+        if (same < 3 && most > same) { flake[p] = best; core[p] = 0; }
+      }
+    }
+    const box = new Int32Array(nF * 4); // each flake's columns and half rows, first to last
+    for (let b = 0; b < nF * 4; b += 4) box.set([cols, -1, H2, -1], b);
+    for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
+      const b = flake[p] * 4;
+      if (c < box[b]) box[b] = c;
+      if (c > box[b + 1]) box[b + 1] = c;
+      if (h < box[b + 2]) box[b + 2] = h;
+      box[b + 3] = h;
+    }
+
+    // When each flake lifts: as the gust's ragged front reaches it from the
+    // left, or later for the flakes holding the calligraphy or the seal. The
+    // part of a flake that is the umbrella's canopy lifts on its own, as key
+    // nF + flake, later still and from the canopy's left end. Each is gone by
+    // the end, and the first to lift have risen highest, so are drawn last.
+    const late = new Uint8Array(nF);
+    for (let i = 0; i < cols * rows; i++) if (shield[i]) late[flake[i + Math.floor(i / cols) * cols]] = late[flake[i + (Math.floor(i / cols) + 1) * cols]] = 1;
+    const start = new Float32Array(nF * 2), life = new Float32Array(nF * 2), uL = colF(LEFT[0]), uW = colF(RIGHT[0]) - uL;
+    for (let f = 0, o = 0; f < nF; f++, o += SEED) {
+      const front = clamp01(seeds[o] / cols + RAG * (noise((seeds[o + 1] / PU) * 4, seed * 3.7) - 0.5));
+      start[f] = T.last + (late[f] ? MARKS + 0.08 * rand() : FRONT * front + 0.05 * rand());
+      start[nF + f] = T.last + HOLD + 0.15 * clamp01((seeds[o] - uL) / uW) + 0.05 * rand();
+      for (const k of [f, nF + f]) life[k] = Math.min(LIFE * R(0.8, 1.2), T.end - 0.02 - start[k]);
+    }
+    const order = Int32Array.from({ length: nF * 2 }, (_, k) => k).sort((a, b) => start[b] - start[a]);
+
+    // Each colour of the painting: how light, how solid, whether red-brown.
+    const light = new Float32Array(INK.length), opaque = new Float32Array(INK.length).fill(1), rusty = new Uint8Array(INK.length);
+    for (let i = 0; i < NL; i++) light[GREY + i] = i / (NL - 1);
+    for (let i = 0; i < 6; i++) { light[RUST + i] = 0.06 + 0.065 * i; rusty[RUST + i] = 1; }
+    [[0.17, 0.34], [0.96, 0.32], [0.24, 0.45]].forEach(([L, a], i) => { light[DROP + i] = L; opaque[DROP + i] = a; });
+    rusty[DROP + 2] = 1;
+    const carried = (L, red, a, d) => { // lightness L, or the red-brown, at strength a (rounded, so a flake thins in even steps), its lightness dithered by d (0 to 1); solid is the painting's own colour
+      const j = Math.round(a * (FA + 1)) - 1;
+      if (j < 0) return 0;
+      if (j >= FA) return red ? RUST + Math.max(0, Math.min(5, Math.round((L - 0.06) / 0.065))) : GREY + Math.max(0, Math.min(NL - 1, Math.floor(L * (NL - 1) + d)));
+      return red ? FLYR + (L < 0.15 ? 0 : FA) + j : FLY + Math.max(0, Math.min(FL - 1, Math.floor(L * (FL - 1) + d))) * FA + j;
+    };
+    const ROT = [DASH, SLASH, BAR, BACK]; // line characters, an eighth of a turn apart
+    const srcPaint = new Uint8Array(N), srcGlyph = new Uint8Array(cols * rows), srcInk = new Uint8Array(cols * rows), srcBold = new Uint8Array(cols * rows);
+    const keyOf = new Int32Array(N), darkest = new Float32Array(nF * 2), flown = new Uint8Array(cols * rows);
+    const accA = new Float32Array(N), accL = new Float32Array(N), accR = new Float32Array(N); // the flakes over each half cell: how solid, and their lightness and red-brown times that
+    const fades = (tau, lam, L, deep) => { // how solid a piece of a flake still is, from 1 as it lifts to 0 as it goes: pale paper sooner than ink, its edges and tail sooner than its core
+      const g = tau / (lam * (PAPER + (1 - PAPER) * (1 - L))) / (0.25 + 0.75 * deep);
+      return g >= 1 ? 0 : 1 - g * Math.sqrt(g);
+    };
+
+    // Peel at story time s: what has lifted leaves the page showing, and each
+    // flake in the air is drawn where it has blown to, turned, curled over,
+    // bent and thinned, by looking back from each half cell it might cover to
+    // the one of its own it came from; its characters go with it, turning too.
+    function peel(s) {
+      srcPaint.set(paint); srcGlyph.set(glyph); srcInk.set(ink); srcBold.set(bold);
+      accA.fill(0); accL.fill(0); accR.fill(0); darkest.fill(2); flown.fill(0);
+      for (let p = 0; p < N; p++) {
+        const key = (keyOf[p] = what[p] === UMB ? nF + flake[p] : flake[p]);
+        if (s < start[key]) continue;
+        paint[p] = 0;
+        if (light[srcPaint[p]] < darkest[key]) darkest[key] = light[srcPaint[p]];
+      }
+      for (let i = 0; i < cols * rows; i++) if (glyph[i] > 32 && s >= start[keyOf[i + (Math.floor(i / cols) + 1) * cols]]) glyph[i] = 32;
+      for (const key of order) {
+        const tau = s - start[key], lam = life[key], dk = darkest[key];
+        if (dk > 1 || tau >= lam * (PAPER + (1 - PAPER) * (1 - dk))) continue; // none of it lifted, or all of it gone
+        const f = key % nF, o = f * SEED, b = f * 4, age = tau / lam, th = seeds[o + 6] * tau, cf = Math.cos(seeds[o + 7] * tau);
+        const sx = 1 + STRETCH * age, sy = cf < 0 ? Math.min(-0.2, cf) : Math.max(0.2, cf), back = cf < 0 ? 0.7 : 1; // curled over, it shows its back, where the ink soaked through paler
+        const bend = (BEND * seeds[o + 8] * age) / seeds[o + 4]; // how far its ends swing across, per its length squared
+        const cb = seeds[o + 2], sb = seeds[o + 3], ca = cb * Math.cos(th) - sb * Math.sin(th), sa = sb * Math.cos(th) + cb * Math.sin(th);
+        const px = seeds[o], py = seeds[o + 1], qx = px + cols * seeds[o + 9] * (DRIFT[0] * tau + DRIFT[1] * tau * tau), qy = py - cols * seeds[o + 10] * (RISE[0] * tau + RISE[1] * tau * tau);
+        const carry = (dx, dy) => { const U = sx * (dx * cb + dy * sb), V = sy * (dy * cb - dx * sb) + bend * U * U; return [qx + U * ca - V * sa, qy + U * sa + V * ca, U]; };
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, far = 0; // where its box lands, with room for the bend
+        for (let n = 0; n < 4; n++) {
+          const [X1, Y1, U] = carry((n & 1 ? box[b + 1] + 1 : box[b]) - px, (n & 2 ? box[b + 3] + 1 : box[b + 2]) * k2 - py);
+          x0 = Math.min(x0, X1); x1 = Math.max(x1, X1); y0 = Math.min(y0, Y1); y1 = Math.max(y1, Y1); far = Math.max(far, Math.abs(U));
+        }
+        const pad = Math.abs(bend) * far * far;
+        const c0 = Math.max(0, Math.floor(x0 - pad)), c1 = Math.min(cols - 1, Math.floor(x1 + pad)), h0 = Math.max(0, Math.floor((y0 - pad) / k2)), h1 = Math.min(H2 - 1, Math.floor((y1 + pad) / k2));
+        for (let h = h0; h <= h1; h++) for (let c = c0, p = h * cols + c0; c <= c1; c++, p++) {
+          const dx = c + 0.5 - qx, dy = (h + 0.5) * k2 - qy, U = dx * ca + dy * sa, u = U / sx, v = (dy * ca - dx * sa - bend * U * U) / sy;
+          const sc = px + u * cb - v * sb, sh = (py + u * sb + v * cb) / k2;
+          if (sc < 0 || sh < 0 || sc >= cols || sh >= H2) continue;
+          const q = Math.floor(sh) * cols + Math.floor(sc);
+          if (keyOf[q] !== key) continue;
+          const k = srcPaint[q], a = fades(tau, lam, light[k], core[q]) * opaque[k] * back, keep = 1 - a;
+          if (a <= 0) continue;
+          accL[p] = a * light[k] + keep * accL[p]; accR[p] = a * rusty[k] + keep * accR[p]; accA[p] = a + keep * accA[p];
+        }
+        const steps = Math.round(-th / (Math.PI / 4)); // its characters: line characters turn with it
+        for (let r = box[b + 2] >> 1; r <= box[b + 3] >> 1; r++) for (let c = box[b]; c <= box[b + 1]; c++) {
+          const i = r * cols + c, q = i + (r + 1) * cols, ch = srcGlyph[i];
+          if (ch <= 32 || keyOf[q] !== key) continue;
+          const k = srcInk[i], a = fades(tau, lam, light[k], core[q]) * opaque[k] * back;
+          if (a < 0.25) continue;
+          const [X1, Y1] = carry(c + 0.5 - px, (r * 2 + 1) * k2 - py), nc = Math.floor(X1), nr = Math.floor(Y1 / (2 * k2));
+          if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+          const j = nr * cols + nc, turn = ROT.indexOf(ch);
+          glyph[j] = turn < 0 ? ch : ROT[(turn + steps) & 3]; ink[j] = carried(light[k], rusty[k], a, 0.5); bold[j] = srcBold[i]; flown[j] = 1;
+        }
+      }
+      for (let p = 0; p < N; p++) { // the flakes over the page, or over what is still on the paper
+        const a = accA[p], k = paint[p];
+        if (a < 0.02) continue;
+        const L = accL[p] / a, red = accR[p] > a / 2;
+        if (!k) { paint[p] = carried(L, red, a, thr[p]); continue; }
+        if (a < 0.5 && (red || rusty[k])) continue; // the red-brown and the greys never mix: one hides the other or neither shows
+        if (red) { paint[p] = carried(L, true, 1, 0); continue; }
+        const l = Math.floor((accL[p] + (1 - a) * light[k]) * (NL - 1) + thr[p]);
+        paint[p] = GREY + (l < 0 ? 0 : l > NL - 1 ? NL - 1 : l);
+      }
+      for (let i = 0; i < cols * rows; i++) { // and they hide what is drawn on the paper under them
+        const r = Math.floor(i / cols);
+        if (!flown[i] && glyph[i] > 32 && accA[i + r * cols] + accA[i + (r + 1) * cols] > 1) glyph[i] = 32;
       }
     }
 
@@ -624,7 +753,7 @@ const WindWanderer = (() => {
           }
         }
 
-        if (s > T.last) carryOff(s);
+        if (s > T.last) peel(s);
         return this;
       },
     };
@@ -632,7 +761,7 @@ const WindWanderer = (() => {
 
   // Play it on the stage. Resolves when it has finished. `seed` changes the
   // details, not the layout: the brush marks of the calligraphy, the grass,
-  // the streaks the painting leaves in. `freezeAt` holds one moment (in
+  // the flakes the painting leaves in. `freezeAt` holds one moment (in
   // seconds) on screen. Reduced motion holds the figure with the head bowed
   // and the eyes closed, the birds still in the sky.
   const film = { length: LENGTH, still: 1.5 / SPEED, createScene };
