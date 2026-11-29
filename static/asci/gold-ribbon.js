@@ -23,9 +23,11 @@
  * pine, so each layer (the sky, the land, the mist in the valley, the cliff
  * with its figure and pine, the mist at the edges) grows about that point at
  * its own pace, the nearer the faster. Each layer is painted once, as
- * lightness, warmth and cover, and read through the camera every frame; the
- * colour of each half cell is then taken from ramps of grey, of warm sunlit
- * tints and of gold, so that orange and pink stay where the sun puts them.
+ * lightness, warmth and cover, and read through the camera every frame (the
+ * figure, only a few cells across, is drawn every frame from its shapes at
+ * the cliff's scale instead); the colour of each half cell is then taken
+ * from ramps of grey, of warm sunlit tints and of gold, so that orange and
+ * pink stay where the sun puts them.
  * The whole film is a pure function of time: createScene().render(t) fills a
  * grid of characters and the colours behind them, and the stage
  * (ascii-stage.js) paints that grid on a canvas.
@@ -109,12 +111,14 @@ const GoldRibbon = (() => {
     [0.17, 0.207, 0.032, 0.014], [0.095, 0.206, 0.032, 0.013], // small ones near the trunk
   ];
   // The figure, seen from behind and a little from the side, sitting
-  // cross-legged at the edge of the cliff facing the sun: its folded legs,
-  // its back from the shoulders to the hips, its head and its topknot.
-  const LEGS = [0.088, 0.495, 0.0475, 0.0125];
-  const BODY = [0.091, 0.428, 0.49, 0.026, 0.034]; // across, shoulders, hips, half width at each
-  const HEAD = [0.0925, 0.4175, 0.012, 0.0125];
-  const KNOT = [0.094, 0.4005, 0.0065, 0.006];
+  // cross-legged at the edge of the cliff facing the sun: its topknot and
+  // round head; its back, from shoulders sloping down from the neck to the
+  // hips; and its crossed legs under the hem of its robe, spread low and wide
+  // on the cliff top, the knee nearer the sun reaching farther.
+  const KNOT = [0.0905, 0.3795, 0.015, 0.0095];          // across, down, half width, half height
+  const HEAD = [0.09, 0.406, 0.025, 0.0195];
+  const TORSO = [0.09, 0.42, 0.479, 0.016, 0.04, 0.047]; // across; the neck and the hips, down; half width at the neck, the shoulders and the hips
+  const LAP = [0.09, 0.074, 0.068, 0.034];                // across; its reach to the left and to the right; its height
   // The cliff: its sunlit left face from the top down, and its far side, each [x, y].
   const FACE = [[-0.012, 0.505], [-0.004, 0.53], [0.01, 0.57], [0.004, 0.62], [-0.012, 0.67], [-0.006, 0.72], [0.012, 0.77], [0.008, 0.82], [0.026, 0.88], [0.05, 0.96]];
   const SIDE = [[0.258, 0.505], [0.282, 0.55], [0.3, 0.62], [0.312, 0.7], [0.302, 0.78], [0.272, 0.86], [0.22, 0.96]];
@@ -243,6 +247,7 @@ const GoldRibbon = (() => {
   // end comes apart from the tip down, between T.peak and a little before T.loose.
   const UNDO = 1.15;
   const holds = (s) => 1 - (1 - RIB.cut) * clamp01((s - T.peak) / UNDO);
+  const LEAD = 0.4; // story seconds a spark, once let go, takes to run most of its way back down the ribbon
 
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const H2 = rows * 2, N = cols * H2, cells = cols * rows;
@@ -435,7 +440,8 @@ const GoldRibbon = (() => {
       }
     }
 
-    // ---- The cliff, its figure and its pine, all on the nearest layer.
+    // ---- The cliff and its pine, on the nearest layer (the figure sitting
+    // on the cliff is drawn over it each frame, further down).
     const SB = layer(-0.08, 0.08, 0.36, 1.02, FH * 1.6);
     {
       const R = chance(3);
@@ -497,24 +503,62 @@ const GoldRibbon = (() => {
           return clamp01((1 - d) * ry * SB.res * 1.2);
         });
       }
-      // the figure: grey robes, lit along the side toward the sun and in shadow
-      // where they rest on the rock; black hair in a topknot
-      const robe = (x, y, lit) => { put[0] = 0.2 + 0.22 * clamp01(lit) + 0.04 * (noise(x * 300, y * 60) - 0.5); put[1] = 0; put[2] = ROBE; };
-      stamp(SB, LEGS[0] - LEGS[2], LEGS[1] - LEGS[3], LEGS[0] + LEGS[2], TOP + 0.002, (x, y) => {
-        robe(x, y, ((LEGS[0] - x) / LEGS[2] + 0.2) * 0.8 - 0.9 * clamp01((y - LEGS[1]) / LEGS[3]));
-        return clamp01((1 - Math.hypot((x - LEGS[0]) / LEGS[2], (y - LEGS[1]) / LEGS[3])) * LEGS[3] * SB.res + 0.5) * (y < TOP + 0.001 ? 1 : 0);
-      });
-      stamp(SB, BODY[0] - BODY[4] - 0.01, BODY[1] - 0.004, BODY[0] + BODY[4] + 0.01, BODY[2], (x, y) => {
-        const k = clamp01((y - BODY[1]) / (BODY[2] - BODY[1])), half = lerp(BODY[3], BODY[4], k) * Math.sqrt(clamp01((y - BODY[1] + 0.002) / 0.007)), mid = BODY[0] + 0.003 * k;
-        if (half <= 0) return 0;
-        robe(x, y, 1 - (x - mid + half) / (half * 0.7) + 0.4 * (1 - smooth(0, 0.012, y - BODY[1])));
-        return clamp01((half - Math.abs(x - mid)) * SB.res + 0.5);
-      });
-      for (const [ex, ey, rx, ry] of [HEAD, KNOT]) {
-        stamp(SB, ex - rx, ey - ry, ex + rx, ey + ry, (x, y) => {
-          put[0] = 0.03 + 0.07 * clamp01((ex - x) / rx - 0.4); put[1] = 0; put[2] = HAIR;
-          return clamp01((1 - Math.hypot((x - ex) / rx, (y - ey) / ry)) * ry * SB.res + 0.5);
-        });
+    }
+
+    // ---- The figure. It is only a few half cells across, so rather than
+    // be read from the layer, blurred, it is drawn each frame straight from
+    // its shapes (figureAt): each half cell takes the share of it that the
+    // figure covers, firmed up so that its outline stays sharp.
+    const fig = [0]; // the lightness of the figure where figureAt finds it
+    const FALL = 0.022; // the shoulders slope down from the neck over this height
+    const SHADE = TOP + 0.007; // the hem's shadow covers the lip of the cliff top under it
+    // Inside a rounded box [x, y, half width, half height]: squarer than an
+    // ellipse, so that a shape a few half cells across fills them evenly.
+    const inBox = (x, y, [bx, by, rx, ry]) => { const u = Math.abs(x - bx) / rx, v = Math.abs(y - by) / ry; return u * u * u + v * v * v <= 1; };
+    // What the figure is at a point of the painting (HAIR, ROBE, or 0 for
+    // nothing), and its lightness there into fig. It faces the low sun, so
+    // the side turned to us is in shade and the sun lights its edges: black
+    // hair, a little lit on the sun's side; grey robes, well lighter than the
+    // rock and darker than the mist, lit down the left of the back, along the
+    // shoulders and on the knees, and in shade low on the hem.
+    function figureAt(x, y) {
+      if (y > SHADE) return 0;
+      if (inBox(x, y, HEAD) || inBox(x, y, KNOT)) {
+        fig[0] = 0.05 + 0.1 * clamp01((HEAD[0] - x) / HEAD[2] - 0.45);
+        return HAIR;
+      }
+      const dx = x - TORSO[0], half = y < TORSO[1] || y > TORSO[2] ? -1 : y < TORSO[1] + FALL ? lerp(TORSO[3], TORSO[4], Math.sqrt((y - TORSO[1]) / FALL)) : lerp(TORSO[4], TORSO[5], (y - TORSO[1] - FALL) / (TORSO[2] - TORSO[1] - FALL));
+      if (Math.abs(dx) <= half) { // the back, in shade
+        const shoulder = TORSO[1] + FALL * clamp01((Math.abs(dx) - TORSO[3]) / (TORSO[4] - TORSO[3])) ** 2; // the line of the shoulders above this point
+        fig[0] = 0.35 + 0.15 * (1 - smooth(0.003, 0.014, dx + half)) + 0.08 * (1 - smooth(0.003, 0.012, y - shoulder)) - 0.04 * smooth(0, 0.035, dx);
+        return ROBE;
+      }
+      // the crossed legs under the hem, low and wide, a knee out either side,
+      // their tops catching the light; the shadow of the hem on the lip
+      const u = Math.abs(x - LAP[0]) / (x < LAP[0] ? LAP[1] : LAP[2]);
+      if (u >= 1) return 0;
+      const d = y - (TOP - LAP[3] * Math.sqrt(Math.sqrt(1 - u * u * u * u))); // how far below the top of the legs
+      if (d < 0) return 0;
+      fig[0] = lerp(0.47 + (x < LAP[0] ? 0.08 : 0.04) * (1 - smooth(0.003, 0.012, d)) - 0.08 * smooth(0.012, 0.028, d), 0.22, smooth(TOP - 0.003, TOP + 0.003, y));
+      return ROBE;
+    }
+    const SS = 4; // samples across and down each half cell
+    function figure(z) {
+      const c0 = Math.max(0, Math.floor(colOf(LAP[0] - LAP[1], z))), c1 = Math.min(cols - 1, Math.floor(colOf(LAP[0] + LAP[2], z)));
+      const h0 = Math.max(0, Math.floor(2 * rowOf(KNOT[1] - KNOT[3], z))), h1 = Math.min(H2 - 1, Math.floor(2 * rowOf(SHADE, z)));
+      for (let h = h0; h <= h1; h++) for (let c = c0; c <= c1; c++) {
+        let n = 0, hair = 0, L = 0;
+        for (let j = 0; j < SS; j++) {
+          const y = FOCUS[1] + (Y[h] + ((j + 0.5) / SS - 0.5) / FH - FOCUS[1]) / z;
+          for (let i = 0; i < SS; i++) {
+            const m = figureAt(FOCUS[0] + (X[c] + ((i + 0.5) / SS - 0.5) / FW - FOCUS[0]) / z, y);
+            if (m) { n++; L += fig[0]; if (m === HAIR) hair++; }
+          }
+        }
+        if (!n) continue;
+        const a = smooth(0.25, 0.75, n / (SS * SS)), p = h * cols + c;
+        SL[p] = (L / n) * a + SL[p] * (1 - a); SW[p] *= 1 - a; SA[p] = a + SA[p] * (1 - a);
+        if (a > 0.2) SM[p] = hair * 2 > n ? HAIR : ROBE;
       }
     }
 
@@ -561,10 +605,11 @@ const GoldRibbon = (() => {
 
     // ---- The sparks. Some drift up off the ribbon all along it, more as it
     // brightens. At T.peak its top end comes apart from the tip down, each
-    // spark streaming out from where it let go to its own place in a loose
-    // cloud over the crown; from a little before T.loose they all sink and
-    // spread like fireflies, wandering, and each goes out at its own time,
-    // before any reaches the cliff top.
+    // spark running back down along the ribbon's curve a little way and then
+    // streaming out to its own place in a loose cloud over the crown; from a
+    // little before T.loose they all sink and spread like fireflies,
+    // wandering, and each goes out at its own time, before any reaches the
+    // cliff top.
     const R = chance(4);
     const drifting = [];
     {
@@ -581,31 +626,42 @@ const GoldRibbon = (() => {
     {
       // as many as fill the cloud loosely at this size, each a single cell
       const room = Math.PI * SWARM[2] * SWARM[3] * (FW * 1.12) * ((FH * 1.12) / 2), count = Math.round(Math.max(60, Math.min(400, room * 0.7)));
+      const R2 = chance(5); // how each leaves the ribbon, on a stream of its own so that the cloud is as it was
+      const c0 = pointAt(RIB.cut); // the lowest of the ribbon's points that comes apart
       for (let k = 0; k < count; k++) {
         const u = RIB.cut + (1 - RIB.cut) * ((k + R(0, 1)) / count), i = pointAt(u), a = R(0, 6.283), far = R(0, 1) ** 0.65;
         const tx = Math.cos(a) * far * SWARM[2], ty = Math.sin(a) * far * SWARM[3]; // from the middle of the cloud
         loose.push({
-          s0: T.peak + ((1 - u) / (1 - RIB.cut)) * UNDO, x0: RIB.x[i], y0: RIB.y[i], tx, ty, lag: R(0.35, 0.8),
+          s0: T.peak + ((1 - u) / (1 - RIB.cut)) * UNDO, i, tx, ty, lag: R(0.35, 0.8),
           fall: R(0.1, 0.3), spread: Math.sign(tx) * R(0.005, 0.05),
           amp: R(0.004, 0.012), fx: R(1.2, 3), fy: R(1, 2.6), ph: R(0, 6.28),
           gone: lerp(T.loose + 0.5, T.rest + 0.45, R(0, 1) ** 0.6), fade: R(0.25, 0.5), peak: R(0.3, 0.9), blink: R(2, 5),
+          run: R2(0.2, 1) * (i - c0), side: R2(0.008, 0.03), // how many of the ribbon's points it runs back down, and how far out toward the cloud
         });
       }
     }
-    // Where a loose spark is at story time s, and how bright, into `spot`.
-    const spot = [0, 0, 0];
+    // Where a loose spark is at story time s, how bright and how big, into `spot`.
+    // Once let go it runs back down along the ribbon's curve, slowing, a
+    // little out from it on the side of the cloud, so that the freed end's
+    // sparks spill down its curve instead of all leaving from its tip in a
+    // row. Only then does each ease out to its own place in the cloud.
+    const spot = [0, 0, 0, 0];
     function firefly(p, s) {
-      const a = s - p.s0, go = 1 - Math.exp(-a / p.lag), q = s - (T.loose - 0.3), sink = q <= 0 ? 0 : q < 1 ? (q * q) / 2 : q - 0.5, wander = smooth(0, 0.8, a);
-      const wide = 1 + 0.3 * smooth(T.peak, T.loose + 0.5, s); // the cloud keeps spreading
-      spot[0] = lerp(p.x0, SWARM[0] + p.tx * wide, go) + p.spread * sink + wander * p.amp * Math.sin(p.fx * s + p.ph);
-      spot[1] = lerp(p.y0, SWARM[1] + p.ty * wide, go) + p.fall * sink + wander * p.amp * 0.7 * Math.sin(p.fy * s + p.ph * 1.7);
+      const a = s - p.s0, q = s - (T.loose - 0.3), sink = q <= 0 ? 0 : q < 1 ? (q * q) / 2 : q - 0.5, wander = smooth(0, 0.8, a), lead = 1 - Math.exp(-a / LEAD);
+      const along = p.i - p.run * lead, k = Math.floor(along), f = along - k, j = Math.min(RIB.n - 1, k + 1);
+      const x = lerp(RIB.x[k], RIB.x[j], f) - p.side * lead, y = lerp(RIB.y[k], RIB.y[j], f);
+      const go = (1 - Math.exp(-a / p.lag)) * smooth(0.1, 0.8, a), wide = 1 + 0.3 * smooth(T.peak, T.loose + 0.5, s); // the cloud keeps spreading
+      spot[0] = lerp(x, SWARM[0] + p.tx * wide, go) + p.spread * sink + wander * p.amp * Math.sin(p.fx * s + p.ph);
+      spot[1] = lerp(y, SWARM[1] + p.ty * wide, go) + p.fall * sink + wander * p.amp * 0.7 * Math.sin(p.fy * s + p.ph * 1.7);
       spot[2] = p.peak * (1 + 0.3 * Math.exp(-a / 0.25)) * (0.8 + 0.2 * Math.sin(p.blink * s + p.ph)) * (1 - smooth(p.gone - p.fade, p.gone, s)) * (1 - smooth(0.445, 0.485, spot[1]));
+      spot[3] = spot[2] * smooth(0.1, 0.4, a); // fresh off the ribbon it is a speck; only once clear of it can it flare
     }
 
     // Per frame: what each half cell shows, as lightness and warmth, and how
     // much of it is cloud, land, the nearest layer, and mist.
     const SL = new Float32Array(N), SW = new Float32Array(N), CA = new Float32Array(N), LA = new Float32Array(N), SA = new Float32Array(N), COV = new Float32Array(N);
     const SM = new Uint8Array(N); // what the nearest layer is, where it covers
+    const onFigure = (p, q) => SM[p] === ROBE || SM[p] === HAIR || SM[q] === ROBE || SM[q] === HAIR; // either of two half cells
     const ci = new Int32Array(cols), cf = new Float32Array(cols), hj = new Int32Array(H2), hf = new Float32Array(H2);
     // Where each column and half row falls in a layer grown k times (and moved `shift` across): texel and fraction.
     function aim(Ly, k, shift) {
@@ -698,6 +754,7 @@ const GoldRibbon = (() => {
           }
         }
         lay(SB, z, 0, SA, SM);
+        figure(z);
         // the mist at the edges, pressed outward by the push; at the end it
         // drifts back in from every side, the sun's glow lasting longest in it
         const closing = clamp01((s - T.close) / (T.thin - T.close)), keepSun = 1 - smooth(T.thin - 0.35, T.thin - 0.05, s);
@@ -736,7 +793,7 @@ const GoldRibbon = (() => {
           glyph[r * cols + c] = (t / BEAT + ph) % 1 < 0.5 ? VEE : CARET; ink[r * cols + c] = BIRD_INK;
         }
         draw(landMarks, kL, 0, (p, q) => LA[p] > 0.85 && LA[q] > 0.85 && SA[p] < 0.15 && SA[q] < 0.15);
-        draw(subjectMarks, z, 0, (p, q) => SA[p] > 0.85 && SA[q] > 0.85);
+        draw(subjectMarks, z, 0, (p, q) => SA[p] > 0.85 && SA[q] > 0.85 && !onFigure(p, q));
         for (const { xs, ys } of limbLines) { // the limbs, as lines of bark
           for (let k = 0; k < xs.length; k++) { sx[k] = colOf(xs[k], z); sy[k] = rowOf(ys[k], z); su[k] = 0; }
           RG.fill(0);
@@ -780,18 +837,18 @@ const GoldRibbon = (() => {
         }
         for (let i = 0; i < cells; i++) {
           const p = 2 * (i - (i % cols)) + (i % cols), q = p + cols; // its two half cells
-          if (glow[i] > 0.12 && SM[p] !== ROBE && SM[p] !== HAIR && SM[q] !== ROBE && SM[q] !== HAIR) wash[i] = GLOW + Math.min(8, Math.ceil(glow[i] * 3.2)); // never on the figure
+          if (glow[i] > 0.12 && !onFigure(p, q)) wash[i] = GLOW + Math.min(8, Math.ceil(glow[i] * 3.2)); // never on the figure
         }
 
         // The sparks, one cell each: drifting up off the ribbon, and the loose cloud of them.
-        const sparkAt = (x, y, b) => {
+        const sparkAt = (x, y, b, flare = b) => { // flare: how big a glyph it may have
           if (b < 0.1) return;
           const ry = rowOf(y, z), c = Math.floor(colOf(x, z)), r = Math.floor(ry);
           if (c < 0 || c >= cols || r < 0 || r >= rows) return;
           const i = r * cols + c, p = 2 * r * cols + c;
-          if (RG[i] || SM[p] === ROBE || SM[p] === HAIR || SM[p + cols] === ROBE || SM[p + cols] === HAIR) return; // never over the ribbon or the figure
+          if (RG[i] || onFigure(p, p + cols)) return; // never over the ribbon or the figure
           if (bold[i] === 2 && glow[i] >= b) return; // a brighter spark is already here
-          glyph[i] = b > 0.92 ? STAR : b > 0.7 ? PLUS : ry - r < 0.5 ? HIGH : DOT;
+          glyph[i] = flare > 0.92 ? STAR : flare > 0.7 ? PLUS : ry - r < 0.5 ? HIGH : DOT;
           ink[i] = GOLD + Math.max(0, Math.min(9, Math.round(1.5 + b * 7))); bold[i] = 2; glow[i] = b;
         };
         for (const p of drifting) {
@@ -803,7 +860,7 @@ const GoldRibbon = (() => {
         for (const p of loose) {
           if (s < p.s0 || s > p.gone) continue;
           firefly(p, s);
-          sparkAt(spot[0], spot[1], spot[2]);
+          sparkAt(spot[0], spot[1], spot[2], spot[3]);
         }
         for (let i = 0; i < cells; i++) if (bold[i] === 2) bold[i] = 0;
 
