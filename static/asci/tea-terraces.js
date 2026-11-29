@@ -20,8 +20,9 @@
  * the picker straightens a little and tilts the hat back to look up at the
  * hills while a soft, pale patch of brighter light crosses the terraces from
  * right to left; then bends to the bush again. The valley mist rises over the
- * terraces, the village and the picker, the hat last, and the paper it has
- * become thins away to the page. Five seconds (LENGTH, below).
+ * terraces, the village and the picker, the hat last, and close behind it the
+ * paper it has become thins away to the page, the picker's and the hat's last.
+ * Five seconds (LENGTH, below).
  *
  * The camera never moves, so the painting is worked out once per grid: every
  * half cell's paint (a ramp and a tone along it), how much mist lies over it,
@@ -524,14 +525,15 @@ const TeaTerraces = (() => {
     // half cell (a share of the time from T.rise to T.end), in drifting
     // patches that come from the right as the mist does: the valleys sooner,
     // the nearest bushes later; the picker after the land and the hat after
-    // that. Then the paper the mist has become thins away to the page, in
-    // drifting holes, from the right.
+    // that. Close behind it a second ragged front, also from the right, thins
+    // the paper the mist has become to the page, so the screen is never all
+    // paper. The picker's own paper thins last, the hat's after the rest.
     const comes = new Float32Array(N), thins = new Float32Array(N);
     let thinFrom = 1; // when the first of the paper starts to thin
     for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
-      const x = Xc[c], y = Yh[h];
-      comes[p] = 0.02 + 0.08 * (1 - mist0[p]) + 0.1 * smooth(380, 980, y) + 0.08 * clamp01((x - XR) / (X0 - XR)) + 0.16 * smooth(0.3, 0.7, cloud(x / 90 + 5, y / 50 + 2));
-      thins[p] = 0.66 + 0.22 * clamp01((XR - x) / (XR - X0)) + 0.08 * (cloud(x / 70 + 8, y / 40) - 0.5);
+      const x = Xc[c], y = Yh[h], west = clamp01((x - XR) / (X0 - XR)); // 0 at the right edge, 1 at the left
+      comes[p] = 0.02 + 0.06 * (1 - mist0[p]) + 0.08 * smooth(380, 980, y) + 0.06 * west + 0.14 * smooth(0.3, 0.7, cloud(x / 90 + 5, y / 50 + 2));
+      thins[p] = comes[p] + 0.08 + 0.1 * west + 0.06 * cloud(x / 70 + 8, y / 40);
       thinFrom = Math.min(thinFrom, thins[p]);
     }
 
@@ -702,12 +704,12 @@ const TeaTerraces = (() => {
         // The mist: thick in the valleys and thinner elsewhere, drifting left;
         // in the ending it rises over everything. Where it is thick it is the
         // paper, with a faint grey-green wash moving in it.
-        const v = (s - T.rise) / (T.end - T.rise), body = smooth(0.5, 0.6, v), hat = smooth(0.6, 0.7, v);
+        const v = (s - T.rise) / (T.end - T.rise), body = smooth(0.44, 0.54, v), hat = smooth(0.54, 0.64, v);
         for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
           const w = who[p], own = w && w !== SMOKEP; // the picker covers in its own time
           let m = 0;
           if (!w && mist0[p] > 0) m = Math.min(1, mist0[p] * (0.45 + 1.15 * cloud((Xc[c] + DRIFT * t) / 150 + 3, Yh[h] / 60)));
-          if (v > 0) m = Math.max(m, own ? (w === HATP ? hat : body) : smooth(comes[p], comes[p] + 0.12, v));
+          if (v > 0) m = Math.max(m, own ? (w === HATP ? hat : body) : smooth(comes[p], comes[p] + 0.1, v));
           fogv[p] = m;
           if (m <= 0) continue;
           tone[p] += (1 - tone[p]) * m;
@@ -742,7 +744,8 @@ const TeaTerraces = (() => {
         // The ending: the paper the mist has become thins away to the page.
         const ending = v > thinFrom;
         if (ending) for (let p = 0; p < N; p++) {
-          const gone = smooth(thins[p], thins[p] + 0.08, v);
+          const w = who[p], from = w && w !== SMOKEP ? (w === HATP ? 0.66 : 0.56) : thins[p]; // the picker's own paper once it has whitened
+          const gone = smooth(from, from + 0.14, v);
           kept[p] = gone > 0 ? Math.min(8, Math.floor((1 - gone) * 8 + order[p])) : 9;
         }
         for (let p = 0; p < N; p++) {
