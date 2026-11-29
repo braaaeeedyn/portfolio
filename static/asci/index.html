@@ -159,6 +159,7 @@
           <li><a href="?film=sky-pillars">pillars in the sky</a></li>
           <li><a href="?film=grave-sword">sword beneath the blossom</a></li>
           <li><a href="?film=parting-waves">the parting waves</a></li>
+          <li><a href="?film=wind-wanderer">the wanderer in the wind</a></li>
         </ol>
       </nav>
     </div>
@@ -167,41 +168,19 @@
   <div class="rod" aria-hidden="true"><b class="knob">|</b><i class="art" data-art="="></i><b class="knob">|</b></div>
 </main>
 <script>
-  // index.html?film=river-eye plays that loading screen; without `film` it is the plum blossom, and
-  // view=3d is the plum blossom's 3D view. Adding t=2.3 holds the frame at 2.3 seconds instead of
-  // playing, and seed=4 gives a different version of the picture. Esc or C skips the film.
+  // index.html?film=river-eye plays that loading screen (any film in this folder, listed or not);
+  // without `film` it is the plum blossom, and view=3d is the plum blossom's 3D view. Adding t=2.3
+  // holds the frame at 2.3 seconds instead of playing, and seed=4 gives a different version of the
+  // picture. Esc or C skips the film.
   // The scroll stays rolled up while the first film plays and unrolls once it has gone. Picking a
   // film from the scroll plays it over the page, without loading the page again.
   (() => {
     'use strict';
-    const FILMS = { // each film's script defines one global
-      'plum-blossom': () => PlumBlossom,
-      'baijiu-toast': () => BaijiuToast,
-      'zither-pavilion': () => ZitherPavilion,
-      'river-eye': () => RiverEye,
-      'bamboo-sword': () => BambooSword,
-      'peak-meditation': () => PeakMeditation,
-      'fog-swordsman': () => FogSwordsman,
-      'burning-sky': () => BurningSky,
-      'crane-mist': () => CraneMist,
-      'ascend-gate': () => AscendGate,
-      'storm-slash': () => StormSlash,
-      'blossom-arch': () => BlossomArch,
-      'rain-farewell': () => RainFarewell,
-      'chess-butterfly': () => ChessButterfly,
-      'ice-lotus': () => IceLotus,
-      'pagoda-dawn': () => PagodaDawn,
-      'snow-butterfly': () => SnowButterfly,
-      'glass-chimes': () => GlassChimes,
-      'moon-blossom': () => MoonBlossom,
-      'frozen-lake': () => FrozenLake,
-      'scripture-wall': () => ScriptureWall,
-      'lotus-bridge': () => LotusBridge,
-      'cloud-sea': () => CloudSea,
-      'sky-pillars': () => SkyPillars,
-      'grave-sword': () => GraveSword,
-      'parting-waves': () => PartingWaves,
-    };
+    // A film is its script, <slug>.js, which defines one global: the slug's words run together, each
+    // capitalised (river-eye.js defines RiverEye). Film globals are consts, so they are not on window.
+    const SLUG = /^[a-z]+(?:-[a-z]+)*$/;
+    const filmOf = (q) => (SLUG.test(q.get('film') || '') ? q.get('film') : 'plum-blossom');
+    const reel = (film) => Function(`return ${film.replace(/(?:^|-)([a-z])/g, (_, c) => c.toUpperCase())}`)();
     const scroll = document.querySelector('.scroll'), mount = scroll.querySelector('.mount'), rod = scroll.querySelector('.rod');
     const list = scroll.querySelector('.films'), links = [...list.querySelectorAll('a')], knobs = [...rod.querySelectorAll('.knob')];
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -214,7 +193,7 @@
 
     // Which entry an address plays, and the seal on the one played last.
     const entry = (href) => {
-      const q = new URL(href, location.href).searchParams, film = q.get('film') in FILMS ? q.get('film') : 'plum-blossom';
+      const q = new URL(href, location.href).searchParams, film = filmOf(q);
       return film === 'plum-blossom' && q.get('view') === '3d' ? film + ' 3d' : film;
     };
     const mark = (key) => { for (const a of links) if (entry(a.href) === key) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); };
@@ -236,7 +215,7 @@
       try {
         await load('ascii-stage.js');
         await load(film + '.js');
-        if (!controller.signal.aborted) await FILMS[film]().play({ ...options, signal: controller.signal });
+        if (!controller.signal.aborted) await reel(film).play({ ...options, signal: controller.signal });
       } catch (error) {
         console.error(error); // a film that will not load leaves the page as it is
       }
@@ -267,7 +246,7 @@
 
     // The film the address asks for plays first, over the rolled scroll.
     const query = new URLSearchParams(location.search), t = query.get('t'), seed = query.get('seed');
-    const first = query.get('film') in FILMS ? query.get('film') : 'plum-blossom';
+    const first = filmOf(query);
     mark(entry(location.href));
     const current = list.querySelector('[aria-current]');
     if (current) list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
@@ -283,7 +262,7 @@
       try { history.replaceState(null, '', a.href); } catch {} // so that reloading plays it again
       mark(entry(a.href));
       const q = new URL(a.href).searchParams;
-      play(q.get('film'), { view: q.get('view') });
+      play(filmOf(q), { view: q.get('view') });
     });
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
