@@ -7,13 +7,14 @@
  *
  * A bamboo forest full of sun, all yellow-green, lime and deep green, the
  * whole of it tilted so that the stalks lean to the right. A musician in pale
- * robes sits on a thick leaning stalk with a long, flat zither across the lap:
- * a wide hat, a sheer veil that hides the face, long dark hair, and veil, hair,
- * sleeves and ribbons rippling to the left in a breeze from the right. After a
- * moment of stillness the musician plucks four notes. Each is a small movement
- * of the right hand's fingers while the left hand slides along the strings, and
- * each sends a faint ring of pale light out through the forest: the leaves it
- * passes shake, and a few come loose and fall. Then one sweep of the right hand
+ * robes sits on a thick leaning stalk with a long, flat gold zither across the
+ * lap: a wide hat, a sheer veil that hides the face, long dark hair, and veil,
+ * hair, sleeve and skirt rippling to the left in a breeze from the right. After
+ * a moment of stillness the musician plucks four notes. On each the right hand
+ * springs up off the strings while the left slides along them, the string
+ * flashes, and a ring of pale light grows out of the zither from the plucking
+ * hand through the forest: the leaves it reaches shake, and a few are knocked
+ * loose and fall. Then one sweep of the right hand
  * across all the strings sends a brighter, wider ring, and some thirty leaves
  * swirl up round the musician in a loose spiral, slowing and drifting down
  * while both hands lie flat on the strings. Last, the breeze freshens and a
@@ -48,9 +49,10 @@ const VeiledZither = (() => {
   // on screen, how deep its band of light is, and how many steps it lightens what it passes, at its
   // leading edge and in the band behind.
   const RINGS = [
-    ...T.plucks.map((s) => ({ s, reach: 450, life: 0.85, band: 30, line: 3, bright: 1.6 })),
+    ...T.plucks.map((s) => ({ s, reach: 450, life: 0.85, band: 30, line: 4, bright: 2 })),
     { s: T.strum, reach: 820, life: 1.05, band: 70, line: 4, bright: 3 },
   ];
+  const FLASH = 0.12; // how long (screen seconds) a note flashes on the zither, where its ring is born
 
   // Colours. `swatch` adds a run of colours and gives the index of the first. Nothing else may appear:
   // every mix the film makes (light laid on a colour, the sheer veil, the near blur) is matched back
@@ -83,7 +85,7 @@ const VeiledZither = (() => {
   const DUSK = [0.3, 0.5, 0.68, 0.82].map((a) => toward(DARK, a, -1));  // the near, dark blur laid over it
   const SHEER = toward(CREAM, 0.62, 1);                                  // the veil over it
 
-  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, EQUAL, CURL, HOOK, LIFT] = code("|/\\_-'`,.~=mn\"");
+  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, EQUAL, CURL, HOOK, LIFT, STAR] = code("|/\\_-'`,.~=mn\"*");
 
   // The painting, in its own pixels: 736 wide and 1198 high. The world is laid out in these units, and
   // on screens of another shape it goes on past the painting's edges.
@@ -214,10 +216,13 @@ const VeiledZither = (() => {
     // ---- The forest behind the musician, worked out once: the air, its light and the far stalks; the
     // stalks at the musician's distance; the canopy; and the stalk the musician sits on.
     const base = new Uint8Array(H), baseGlyph = new Uint8Array(N).fill(32), baseInk = new Uint8Array(N);
-    const air = new Float32Array(H);
+    // The air is brightest at the musician's height and dimmer under the canopy, with a soft pool of shade
+    // behind the musician's body, the zither and the skirt, so that the pale robe stands clear of the light.
+    const air = new Float32Array(H), shade = new Float32Array(H);
     for (let l = 0, i = 0; l < lines; l++) for (let c = 0; c < cols; c++, i++) {
       const x = wx(c), y = wy(l), glow = Math.exp(-(((x - 350) / 470) ** 2) - ((y - 800) / 520) ** 2);
-      air[i] = 0.28 + 0.55 * glow + 0.14 * (noise(x / 170 + 3, y / 230) - 0.5) - 0.2 * (1 - smooth(120, 640, y));
+      shade[i] = Math.exp(-(((x - 370) / 270) ** 2) - ((y - 810) / 170) ** 2);
+      air[i] = 0.28 + 0.55 * glow + 0.14 * (noise(x / 170 + 3, y / 230) - 0.5) - 0.2 * (1 - smooth(120, 640, y)) - 0.32 * shade[i];
     }
     for (let x0 = xL - LEAN * yB - R(10, 60); x0 < xR + 40; x0 += R(45, 95)) { // far stalks: flat bands a step darker than the air, lit down the left
       const w = R(7, 16);
@@ -235,7 +240,7 @@ const VeiledZither = (() => {
     const beam = new Uint8Array(H), beamOf = new Uint8Array(H), beams = [{ x0: 36, w: 75, k: 1, phase: 0 }];
     for (let x0 = xL - SUN * yB - R(60, 160); x0 < xR - SUN * yT + 60; x0 += R(150, 260)) if (Math.abs(x0 - 36) > 110) beams.push({ x0, w: R(25, 60), k: R(0.4, 0.85), phase: R(0, 50) });
     beams.forEach((b, n) => box(b.x0 - b.w + SUN * yT, yT, b.x0 + b.w + SUN * yB, yB, (i, x, y) => {
-      const d = Math.abs(x - b.x0 - SUN * y) / b.w, v = Math.round(255 * b.k * smooth(0, 0.45, 1 - d) * smooth(-150, 380, y));
+      const d = Math.abs(x - b.x0 - SUN * y) / b.w, v = Math.round(255 * b.k * smooth(0, 0.45, 1 - d) * smooth(-150, 380, y) * (1 - 0.6 * shade[i]));
       if (v > beam[i]) { beam[i] = v; beamOf[i] = n; }
     }));
 
@@ -262,7 +267,9 @@ const VeiledZither = (() => {
     }
     // Their tones: green, dark, and pale in the sun.
     const TONES = [[GREEN + 11, GREEN + 8, GREEN + 6, GREEN + 12, GREEN + 4], [GREEN + 6, GREEN + 3, GREEN + 2, GREEN + 7, GREEN + 1], [LIGHT + 10, LIGHT + 8, LIGHT + 6, LIGHT + 11, LIGHT + 5]];
-    const mids = [[-60, 20, 0], [125, 15, 2], [385, 26, 1], [600, 18, 0], [690, 30, 0]]; // traced from the painting: x at the top, half width, tone
+    // Traced from the painting: x at the top, half width, tone. The one that passes behind the plucking hand is green,
+    // not pale, so the hand stands out against it and its foot below the skirt is not taken for part of the musician.
+    const mids = [[-60, 20, 0], [125, 15, 0], [385, 26, 1], [600, 18, 0], [690, 30, 0]];
     for (let x0 = -170 - R(0, 80); x0 > xL - LEAN * yB - 60; x0 -= R(150, 260)) mids.push([x0, R(13, 26), rand() < 0.4 ? 2 : 0]);
     for (let x0 = 840 + R(0, 80); x0 < xR + 60; x0 += R(150, 260)) mids.push([x0, R(13, 26), rand() < 0.3 ? 1 : 0]);
     for (const [x0, w, tone] of mids) stalk(x0, w, TONES[tone], R(150, 220));
@@ -299,6 +306,7 @@ const VeiledZither = (() => {
     // at its own pace, and shakes as each ring of light passes it.
     const rings = RINGS.map((g) => ({ ...g, t0: g.s / SPEED }));
     const arrive = (g, d) => g.t0 + g.life * (1 - Math.sqrt(Math.max(0, 1 - d / g.reach))); // when a ring reaches d pixels out (or fades, if it never does)
+    const struck = (t) => rings.some((g) => t >= g.t0 && t < g.t0 + FLASH); // a note has just sounded
     const sprays = [];
     for (let x = xL - 30; x < xR + 30; x += R(45, 85)) {
       const low = canopy(x), y = R(low - 140, low - 10);
@@ -313,31 +321,35 @@ const VeiledZither = (() => {
     }
     const shaken = (sp, t) => { // how far a ring has set a spray shaking, in radians
       let a = 0;
-      sp.hits.forEach((th, n) => { const e = t - th; if (e > 0 && e < 1.2) a += (n < 4 ? 0.13 : 0.3) * (1 - sp.d / rings[n].reach) ** 0.5 * Math.exp(-e / 0.3) * Math.sin(e * 34); });
+      sp.hits.forEach((th, n) => { const e = t - th; if (e > 0 && e < 1.2) a += (n < 4 ? 0.24 : 0.34) * (1 - sp.d / rings[n].reach) ** 0.5 * Math.exp(-e / 0.3) * Math.sin(e * 34); });
       return a;
     };
 
     // ---- Loose leaves. A few hang in the air from the first frame and drift down, rocking from side to
-    // side, the breeze carrying them left; when one leaves the bottom another comes in at the top. Each
-    // ring shakes three or four more from the sprays it passes. All on screen time.
+    // side, the breeze carrying them left; when one leaves the bottom another comes in at the top. They are
+    // few, so that the leaves the rings shake loose are seen to be theirs: each ring shakes three or four
+    // from the sprays it reaches, as it reaches them. All on screen time.
     const FALL = 95, DRIFT = 30, TOP = yT - 80, CYCLE = yB - yT + 160; // pixels a second down and to the left; where a lane starts, and its length
     const lanes = [];
-    for (let j = 0, n = Math.max(5, Math.round((7 * (xR - xL)) / PW)); j < n; j++) {
+    for (let j = 0, n = Math.max(2, Math.round((3 * (xR - xL)) / PW)); j < n; j++) {
       lanes.push({ lane: j, x: R(xL, xR + 100), y: R(TOP, TOP + CYCLE), len: R(38, 60), rock: R(14, 26), rate: R(1.8, 2.8), phase: R(0, 6.28), a0: R(0.6, 2.4), colour: rand() < 0.4 ? LIME + 1 : GREEN + 9 + ((rand() * 3) | 0), front: rand() < 0.5 });
     }
     const shed = [];
     rings.forEach((g, n) => {
       if (n >= 4) return;
-      const near = sprays.filter((sp) => sp.y > yT - 20 && sp.x > xL && sp.x < xR).sort((a, b) => a.d - b.d).slice(0, 6); // the nearest in view
+      const near = sprays.filter((sp) => sp.y > yT - 20 && sp.x > xL && sp.x < xR && sp.d < g.reach * 0.85).sort((a, b) => a.d - b.d).slice(0, 6); // the nearest in view, that the ring plainly reaches
       for (let j = 0, m = 3 + (rand() < 0.5 ? 1 : 0); j < m && near.length; j++) {
         const sp = near[(rand() * near.length) | 0], f = sp.leaves[j % sp.leaves.length]; // a different leaf each time, even from the same spray
-        shed.push({ t0: arrive(g, sp.d), x: sp.x + Math.cos(f.a) * f.len * 0.5, y: sp.y + Math.sin(f.a) * f.len * 0.5, a0: f.a, len: f.len * 0.8, rock: R(14, 26), rate: R(1.8, 2.8), phase: R(0, 6.28), colour: f.colour, front: rand() < 0.4 });
+        const x = sp.x + Math.cos(f.a) * f.len * 0.5, y = sp.y + Math.sin(f.a) * f.len * 0.5, out = Math.hypot(x - SOURCE[0], y - SOURCE[1]) || 1;
+        shed.push({ t0: arrive(g, sp.d), x, y, ux: (x - SOURCE[0]) / out, uy: (y - SOURCE[1]) / out, a0: f.a, len: f.len * 0.8, rock: R(14, 26), rate: R(1.8, 2.8), phase: R(0, 6.28), colour: GREEN + 9 + ((rand() * 3) | 0), front: rand() < 0.4 });
       }
     });
-    const flutter = (f, age, out) => { // where a falling leaf is `age` seconds after it let go, and its angle
-      const ease = age - 0.4 * (1 - Math.exp(-age / 0.4)); // it takes a moment to get going
-      out[0] = -DRIFT * ease + f.rock * Math.sin(age * f.rate + f.phase) * Math.min(1, age * 1.5);
-      out[1] = FALL * ease + 0.3 * f.rock * Math.sin(2 * (age * f.rate + f.phase)) * Math.min(1, age * 1.5);
+    // Where a leaf the ring knocked loose is `age` seconds later, and its angle: flung a little way on, away from the
+    // zither, and dropping at once, so that it plainly leaves its spray. It is a lit green, the light still on it.
+    const flutter = (f, age, out) => {
+      const ease = age - 0.15 * (1 - Math.exp(-age / 0.15)), push = 45 * (1 - Math.exp(-age / 0.25));
+      out[0] = f.ux * push - DRIFT * ease + f.rock * Math.sin(age * f.rate + f.phase) * Math.min(1, age * 1.5);
+      out[1] = f.uy * push + FALL * ease + 0.3 * f.rock * Math.sin(2 * (age * f.rate + f.phase)) * Math.min(1, age * 1.5);
       out[2] = 0.5 * Math.cos(age * f.rate + f.phase);
     };
 
@@ -367,13 +379,14 @@ const VeiledZither = (() => {
     };
 
     // ---- The musician. What never moves is drawn once: the hat, the veil over the face, the robe and
-    // the lap. The veil's long tail, the hair, the sleeves, the ribbons, the zither and the hands are drawn
+    // the lap. The veil's long tail, the hair, the sleeves, the skirt, the zither and the hands are drawn
     // each frame.
     const fig = new Uint8Array(H), figGlyph = new Uint8Array(N).fill(32), figInk = new Uint8Array(N);
     const figSet = (c, r, ch, colour) => { if (c >= 0 && c < cols && r >= 0 && r < rows) { figGlyph[r * cols + c] = ch; figInk[r * cols + c] = colour; } };
     polygon(TORSO, (i, x, y) => {
-      const v = (y - 700) / 78, collar = Math.abs(x - lerp(362, 381, clamp01((y - 701) / 41))) < 2.2 / k || Math.abs(x - lerp(396, 381, clamp01((y - 700) / 42))) < 2.2 / k;
-      fig[i] = collar && y < 743 ? LIGHT + 5 : x < 352 + v * 6 ? LIGHT + 10 : x > 410 - v * 4 ? LIGHT + 6 : LIGHT + 9;
+      // the collar is a faint, fine V, so that on a small screen it never thickens into something like a chin under the veil
+      const v = (y - 700) / 78, collar = Math.abs(x - lerp(362, 381, clamp01((y - 701) / 41))) < 0.55 / k || Math.abs(x - lerp(396, 381, clamp01((y - 700) / 42))) < 0.55 / k;
+      fig[i] = collar && y < 743 ? LIGHT + 7 : x < 352 + v * 6 ? LIGHT + 10 : x > 410 - v * 4 ? LIGHT + 6 : LIGHT + 9;
     });
     polygon(LAP, (i, x, y) => { fig[i] = y > 846 || x > 440 ? LIGHT + 6 : x < 332 ? LIGHT + 10 : LIGHT + 9; }); // lit from the upper left, yellow-green in its shadows
     for (const [x0, y0, x1, y1] of [[350, 790, 330, 852], [400, 792, 392, 862], [445, 800, 462, 846]]) line(x0, y0, x1, y1, LIGHT + 5, 0, figSet); // folds of the robe over the lap
@@ -396,9 +409,9 @@ const VeiledZither = (() => {
         if (u * u + v * v <= 1) fig[i] = v < -0.1 ? LIGHT + 9 : LIGHT + 4;
       });
     }
-    const held = new Uint8Array(H); // what the musician covers this frame (1, or 2 for the hair): the rings pass behind the figure
+    const held = new Uint8Array(H); // what the musician covers this frame (1, or 2 for the hair): the rings' light passes behind the figure
 
-    // The veil's long tail, the hair, a sleeve and a ribbon all stream left from where they are held, along
+    // The veil's long tail, the hair and a sleeve all stream left from where they are held, along
     // a spine whose ripples run out to the free end. `spine` is a list of points; a ripple `amp` pixels
     // high at the free end travels along it at `rate` (screen time).
     const ripple = (spine, amp, rate, t, phase, out) => {
@@ -438,14 +451,20 @@ const VeiledZither = (() => {
       return ripple(lockAt, 7, 4.4, t, phase, lockNow);
     };
     const wavy = (c, r, ch, colour) => put(c, r, ch === DASH || ch === LOW ? WAVE : ch, colour); // hair runs in waves, not straight lines
-    const SLEEVE = [], SLEEVE_W = []; // the right sleeve, streaming left from the forearm
-    for (let j = 0; j <= 10; j++) { const u = j / 10; SLEEVE.push(lerp(316, 112, u), lerp(758, 752, u) + 8 * u * u); SLEEVE_W.push(lerp(15, 5, u ** 0.8)); }
+    const SLEEVE = [], SLEEVE_W = []; // the right sleeve, streaming left from the forearm and lifting in the breeze, clear of the zither
+    for (let j = 0; j <= 10; j++) { const u = j / 10; SLEEVE.push(lerp(316, 126, u), 758 - 32 * u + 6 * u * u); SLEEVE_W.push(lerp(15, 5, u ** 0.8)); }
     const sleeveNow = new Float32Array(SLEEVE.length), sleevePoly = new Float32Array(SLEEVE.length * 2);
-    const RIBBONS = [ // spine, from the lap down and to the left, and its width at the top and the end
-      [[352, 862, 320, 900, 270, 944, 208, 988, 142, 1030], 13, 7],
-      [[392, 866, 366, 928, 322, 988, 266, 1038, 214, 1068], 18, 10],
-      [[430, 862, 420, 920, 392, 976, 352, 1022], 15, 9],
-    ].map(([spine, w0, w1]) => ({ spine, w0, w1, now: new Float32Array(spine.length), phase: R(0, 6.28) }));
+    // The skirt: one sheet of cloth falling from under the knees over the near side of the stalk and drifting
+    // to the lower left, its hem drawn out on the left into a long tail like a ribbon. Its edge, point by point,
+    // with how freely the breeze moves each (0 where the lap holds it, 1 at the tips). It ends above the
+    // bottom of a landscape screen, so that it is seen whole, as the robe of the one sitting on the stalk.
+    const SKIRT = [
+      306, 828, 0, 290, 850, 0.1, 262, 872, 0.3, 216, 894, 0.55, 158, 908, 1, // down the left edge and out along the tail
+      212, 902, 0.7, 244, 906, 0.6, 226, 936, 1,                             // under the tail, down to the lowest point of the hem
+      284, 924, 0.7, 352, 918, 0.55, 414, 906, 0.4, 452, 896, 0.25, 472, 862, 0, // the hem rising to the right, and up under the lap
+    ];
+    const FOLDS = [[318, 862, 4], [366, 868, 7], [420, 866, 9]]; // its folds: from the lap down to a point of the hem
+    const skirtNow = new Float32Array((SKIRT.length / 3) * 2);
     const band = (spine, widths, poly) => { // a polygon round a spine, given its half width at each point
       const n = spine.length / 2;
       for (let j = 0; j < n; j++) {
@@ -456,16 +475,18 @@ const VeiledZither = (() => {
       return poly;
     };
 
-    // The hands. The right plucks: it hooks a string a moment before the note and flicks free on it, then
-    // settles. The left slides a short way along the strings with each note, back and forth. In the sweep
-    // the right hand lifts, crosses all the strings, and both hands come to lie flat.
+    // The hands. The right plucks: it sinks onto a string and hooks it a moment before the note, flicks up off
+    // the board on the note, high enough to see from across a room, and comes back down. The left slides a
+    // short way along the strings with each note, back and forth. In the sweep the right hand lifts, crosses
+    // all the strings, and both hands come to lie flat.
+    const FLICK = 15; // how high the right hand springs off the strings on a note, in pixels of the painting
     const hands = (t, s) => {
       let rx = PLUCK[0], ry = PLUCK[1], pose = 0, lx = STOP[0]; // pose: 0 resting, 1 hooked, 2 flicked, 3 flat
       T.plucks.forEach((p, n) => {
         const e = t - p / SPEED;
-        if (e > -0.16 && e < 0) { pose = 1; ry += 2; }
-        else if (e >= 0 && e < 0.14) { pose = 2; ry -= 7; rx += 3; }
-        else if (e >= 0.14 && e < 0.3) ry -= 7 * (1 - (e - 0.14) / 0.16);
+        if (e > -0.18 && e < 0) { pose = 1; ry += 3; }
+        else if (e >= 0 && e < 0.12) { pose = 2; ry -= FLICK; rx += 4; }
+        else if (e >= 0.12 && e < 0.36) { const back = 1 - smooth(0.12, 0.36, e); ry -= FLICK * back; rx += 4 * back; }
         if (e > 0) lx = STOP[0] - 18 * (n % 2 === 0 ? smooth(0, 0.35, e) : 1 - smooth(0, 0.35, e));
       });
       if (s > T.sweep) {
@@ -553,14 +574,23 @@ const VeiledZither = (() => {
       ripple(VEIL, 9, 3.2, t, 0, veilNow);
       band(veilNow, (j) => VEIL_W[j], veilPoly);
       polygon(veilPoly, (i, x, y, c, l) => { paint[i] = SHEER[paint[i]]; glyph[(l >> 1) * cols + c] = 32; });
+      // the skirt, over the stalk, its hem and tail fluttering to the lower left: lit on the side toward the
+      // sun, in shadow on the other, in bands that run the way the cloth falls
+      for (let j = 0; j < SKIRT.length / 3; j++) {
+        const w = SKIRT[j * 3 + 2], a = t * 2.6 - j * 0.8;
+        skirtNow[j * 2] = SKIRT[j * 3] - w * (5 + 5 * Math.sin(a));
+        skirtNow[j * 2 + 1] = SKIRT[j * 3 + 1] + w * 4 * Math.sin(a + 1.3);
+      }
+      polygon(skirtNow, (i, x, y) => { const d = x + 1.7 * (y - 860); paint[i] = d < 300 ? LIGHT + 10 : d > 440 ? LIGHT + 7 : LIGHT + 9; held[i] = 1; });
       // what never moves: the hat, the veil over the face, the robe and the lap
       for (let i = 0; i < H; i++) if (fig[i]) { paint[i] = fig[i]; held[i] = 1; }
-      // the right sleeve, wide, hanging from the forearm and streaming left
+      // the right sleeve, wide, hanging from the forearm, and streaming left beyond it as sheer as the veil, so that
+      // it is not taken for a second board above the zither
       rod(342, 716, 305, 762, 15, 12, (i, q, side) => { paint[i] = side < -0.3 ? LIGHT + 10 : LIGHT + 8; held[i] = 1; });
       polygon([326, 742, 312, 760, 296, 792, 262, 806, 276, 778, 300, 750], hold(LIGHT + 7));
       ripple(SLEEVE, 7, 3.6, t, 1.3, sleeveNow);
       band(sleeveNow, (j) => SLEEVE_W[j], sleevePoly);
-      polygon(sleevePoly, (i, x) => { paint[i] = x < 160 ? SHEER[SHEER[paint[i]]] : LIGHT + 9; held[i] = 1; });
+      polygon(sleevePoly, (i, x, y, c, l) => { if (!held[i]) { paint[i] = SHEER[paint[i]]; glyph[(l >> 1) * cols + c] = 32; } });
       // the hair, over the shoulder and the sleeve: each lock tapers to a single strand, a sheen along the upper side
       // of its thick part, and nothing of it over the veil that hides the face. Its last stretch is left to the strokes below.
       for (const L of LOCKS) {
@@ -580,38 +610,35 @@ const VeiledZither = (() => {
       rod(470, 742, 462, 762, 12, 10, hold(LIGHT + 8));
       const flap = 4 * Math.sin(t * 2.6 + 0.8);
       polygon([450, 732, 494, 742, 504 + flap * 0.3, 792, 484 + flap, 806, 466, 778], hold(LIGHT + 7));
-      // the ribbons and the skirt, hanging below the stalk and drifting to the lower left
-      for (const r of RIBBONS) {
-        ripple(r.spine, 10, 2.6, t, r.phase, r.now);
-        const n = r.spine.length / 2;
-        for (let j = 0; j < n - 1; j++) {
-          rod(r.now[j * 2], r.now[j * 2 + 1], r.now[j * 2 + 2], r.now[j * 2 + 3], lerp(r.w0, r.w1, j / (n - 1)), lerp(r.w0, r.w1, (j + 1) / (n - 1)), (i, q, side) => { paint[i] = side < -0.4 ? LIGHT + 10 : side > 0.5 ? LIGHT + 6 : LIGHT + 8; held[i] = 1; });
-        }
-      }
-      // the zither: a long, flat board, its face the palest yellow-green, cream along its lit edge, its near side deeper
-      const [x0, y0, x1, y1] = QIN, face = 7, side = 8;
-      polygon([x0, y0, x1, y1, x1, y1 + face, x0, y0 + face], (i, x, y) => { paint[i] = y < lerp(y0, y1, (x - x0) / (x1 - x0)) + 2.5 ? LIGHT + 10 : LIME + 2; held[i] = 1; });
-      polygon([x0, y0 + face, x1, y1 + face, x1 - 2, y1 + face + side, x0 + 2, y0 + face + side], hold(LIGHT + 4));
-      polygon([x1 - 9, y1 - 7, x1 + 3, y1 - 7, x1 + 4, y1 + 4, x1 - 9, y1 + 4], hold(LIGHT + 3));
-      // the hands, cream, each with its shadow on the board just below it, so that they stand out from it
-      const { rx, ry, pose, lx } = hands(t, s), flat = pose === 3, drop = 0.9 / k;
-      const hand = (x, y) => {
+      // the zither: a long, flat board of pale gold, cream along its lit edge and deep olive down its near side, so
+      // that it stands out from the robe it lies on; on each note it lights up for a moment
+      const [x0, y0, x1, y1] = QIN, face = 9, side = 7, flash = struck(t), gold = flash ? LIME + 2 : LIME;
+      polygon([x0, y0, x1, y1, x1, y1 + face, x0, y0 + face], (i, x, y) => { paint[i] = y < lerp(y0, y1, (x - x0) / (x1 - x0)) + 2.5 ? LIGHT + 10 : gold; held[i] = 1; });
+      polygon([x0, y0 + face, x1, y1 + face, x1 - 2, y1 + face + side, x0 + 2, y0 + face + side], hold(LIGHT + 1));
+      polygon([x1 - 9, y1 - 7, x1 + 3, y1 - 7, x1 + 4, y1 + 4, x1 - 9, y1 + 4], hold(LIGHT + 1));
+      // the hands, cream, each with a dark underside away from the sun, so that it stands clear of the board, the sleeve
+      // and the robe, and its shadow on the board where it rests, which stays there when the right hand springs up
+      const { rx, ry, pose, lx } = hands(t, s), flat = pose === 3, drop = 0.9 / k, edge = 0.7 / k;
+      const hand = (x, y, rest) => {
         const reach = flat ? 14 : 10, r = flat ? 6 : 7.5; // larger than in the painting, so they read at a few cells across
-        rod(x - reach + 2, y + drop, x + reach + 2, y + drop, r, r, hold(LIGHT + 2));
+        rod(x - reach + 2, rest + drop, x + reach + 2, rest + drop, r, r, hold(LIGHT + 2));
+        rod(x - reach + edge, y + edge, x + reach + edge, y + edge, r + edge * 0.6, r + edge * 0.6, hold(LIGHT));
         rod(x - reach, y, x + reach, y, r, r, (i, q, side) => { paint[i] = side < 0.2 ? LIGHT + 11 : LIGHT + 9; held[i] = 1; });
       };
-      hand(lx, STOP[1] + (flat ? 2 : 0));
-      hand(rx, ry + (flat ? 2 : 0));
+      const low = flat ? 2 : 0;
+      hand(lx, STOP[1] + low, STOP[1] + low);
+      hand(rx, ry + low, PLUCK[1] + low);
       // a dark edge round the pale figure, heavier on the side away from the sun, so it stands clear of the bright air;
       // the hair is dark already, and an edge would only thicken its strands
       for (let l = 0, i = 0; l < lines; l++) for (let c = 0; c < cols; c++, i++) {
         if (held[i]) continue;
-        if ((c > 0 && held[i - 1] === 1) || (l > 0 && held[i - cols] === 1)) paint[i] = DUSK[1][paint[i]];
-        else if ((c < cols - 1 && held[i + 1] === 1) || (l < lines - 1 && held[i + cols] === 1)) paint[i] = DUSK[0][paint[i]];
+        if ((c > 0 && held[i - 1] === 1) || (l > 0 && held[i - cols] === 1)) paint[i] = DUSK[2][paint[i]];
+        else if ((c < cols - 1 && held[i + 1] === 1) || (l < lines - 1 && held[i + cols] === 1)) paint[i] = DUSK[1][paint[i]];
       }
       // nothing of the forest shows through the figure; then the figure's own characters
       for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) if (held[r * 2 * cols + c] || held[(r * 2 + 1) * cols + c]) glyph[i] = 32;
       for (let i = 0; i < N; i++) if (figGlyph[i] !== 32) { glyph[i] = figGlyph[i]; ink[i] = figInk[i]; }
+      for (const [x, y, j] of FOLDS) line(x, y, lerp(x, skirtNow[j * 2], 0.85), lerp(y, skirtNow[j * 2 + 1], 0.85), LIGHT + 5);
       // the veil's upper edge catching the sun, and its shaded lower edge
       for (let j = 4; j < 16; j += 3) line(veilNow[j * 2], veilNow[j * 2 + 1] - VEIL_W[j] * 0.95, veilNow[j * 2 + 6], veilNow[j * 2 + 7] - VEIL_W[j + 3] * 0.95, LIGHT + 11);
       for (let j = 6; j < 15; j += 4) line(veilNow[j * 2], veilNow[j * 2 + 1] + VEIL_W[j] * 0.9, veilNow[j * 2 + 4], veilNow[j * 2 + 5] + VEIL_W[j + 2] * 0.9, LIGHT + 4);
@@ -621,13 +648,15 @@ const VeiledZither = (() => {
         line(lockNow[SEGS * 2 - 2], lockNow[SEGS * 2 - 1], lockNow[SEGS * 2], lockNow[SEGS * 2 + 1], GREEN + 1, 0, wavy);
         for (const [m, j, dx, dy] of FORKS) if (m === n) line(lockNow[j * 2], lockNow[j * 2 + 1], lockNow[j * 2] + dx, lockNow[j * 2 + 1] + dy, GREEN + 1, 0, wavy);
       });
-      // the strings, and their sound: ripples running out from where each note was plucked, or all along them in the sweep
+      // the strings, and their sound: on each note the whole string flashes, then ripples run out along it from
+      // where it was plucked; in the sweep they shimmer all along. A spark marks the place the note came from.
       const row = Math.floor(sy(lerp(y0, y1, 0.5) + face * 0.5) / 2), beat = Math.floor(t * 20);
       for (let c = Math.ceil(sx(x0 + 4)); c < sx(x1 - 10); c++) {
-        let sounding = s > T.strum - 0.05 && hash(c, beat) < 1 - smooth(T.strum, T.flat + 0.6, s);
+        let sounding = flash || (s > T.strum - 0.05 && hash(c, beat) < 1 - smooth(T.strum, T.flat + 0.6, s));
         for (const p of T.plucks) { const e = t - p / SPEED; if (e >= 0 && e < 0.5 && Math.abs(wx(c) - SOURCE[0]) < 30 + 260 * e && hash(c, beat) < 1 - e * 1.6) sounding = true; }
-        put(c, row, sounding ? WAVE : EQUAL, sounding ? LIGHT + 11 : LIGHT + 3, sounding ? 1 : 0);
+        put(c, row, sounding ? WAVE : EQUAL, sounding ? LIGHT + 11 : LIGHT + 1, sounding ? 1 : 0);
       }
+      if (flash) put(Math.floor(sx(SOURCE[0])), row, STAR, LIGHT + 11, 1);
       const finger = (x, y, ch) => put(Math.floor(sx(x)), Math.floor(sy(y + 2) / 2), ch, LIGHT + 1);
       finger(lx, STOP[1], flat ? DASH : CURL);
       finger(rx, ry, flat ? DASH : pose === 1 ? HOOK : pose === 2 ? LIFT : CURL);
@@ -637,7 +666,7 @@ const VeiledZither = (() => {
       rings.forEach((g, n) => {
         const age = t - g.t0;
         if (age <= 0 || age >= g.life) return;
-        const u = age / g.life, r = g.reach * (1 - (1 - u) ** 2), fade = (1 - u) ** 1.2, deep = g.band * (0.6 + 0.4 * u), rim = 1.3 / k;
+        const u = age / g.life, r = g.reach * (1 - (1 - u) ** 2), fade = 1 - u * u, deep = g.band * (0.6 + 0.4 * u), rim = 1.3 / k; // it keeps its light until it is out among the leaves
         const cx = sx(SOURCE[0]) * px, cy = sy(SOURCE[1]), R1 = r * k, R0 = Math.max(0, (r - deep) * k); // in half rows
         for (let l = Math.max(0, Math.floor(cy - R1)); l <= Math.min(lines - 1, Math.ceil(cy + R1)); l++) {
           const dy = l + 0.5 - cy;
@@ -646,8 +675,9 @@ const VeiledZither = (() => {
           for (const [xa, xb] of inner ? [[cx - outer, cx - inner], [cx + inner, cx + outer]] : [[cx - outer, cx + outer]]) { // the band crosses this line once, or twice
             for (let c = Math.max(0, Math.floor(xa / px - 0.5)), cb = Math.min(cols - 1, Math.ceil(xb / px - 0.5)); c <= cb; c++) {
               const i = l * cols + c, e = r - Math.hypot((c + 0.5) * px - cx, dy) / k; // how far behind its leading edge, in pixels
-              if (e < 0 || e > deep || held[i]) continue;
-              // a crisp line of pale light at the leading edge, and a softer band of it behind
+              if (e < 0 || e > deep || (held[i] && e >= rim)) continue;
+              // a crisp line of pale light at the leading edge, which crosses the musician too, so that it is seen to
+              // leave the zither; and a softer band of it behind, which passes behind the musician
               const level = e < rim ? Math.round(g.line * fade + 0.2) : Math.floor(g.bright * fade * (1 - e / deep) + 0.3);
               if (level > 0) paint[i] = GLOW[Math.min(3, level - 1)][paint[i]];
             }
@@ -657,7 +687,7 @@ const VeiledZither = (() => {
         for (let j = 0; j < steps; j++) {
           const a = (j / steps) * 2 * Math.PI, c = Math.floor((cx + Math.cos(a) * R1) / px), l = Math.floor(cy + Math.sin(a) * R1), r = l >> 1;
           if (c < 0 || c >= cols || r < 0 || r >= rows || glyph[r * cols + c] !== 32 || held[l * cols + c]) continue;
-          if (hash(c * 3 + n, r * 7) > (n < 4 ? 0.6 : 0.9) * fade) continue;
+          if (hash(c * 3 + n, r * 7) > (n < 4 ? 0.8 : 0.9) * fade) continue;
           put(c, r, Math.abs(Math.sin(a)) > 0.92 ? DASH : Math.abs(Math.cos(a)) > 0.92 ? BAR : Math.sin(a) * Math.cos(a) > 0 ? SLASH : BACK, LIGHT + 11, n < 4 ? 0 : 1);
         }
       });
