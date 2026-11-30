@@ -5,28 +5,35 @@
  *   <script src="ink-dragon.js"></script>
  *   <script>InkDragon.play().then(showThePage);</script>
  *
- * Stark black ink on white paper, in a tall frame. A colossal dragon head of
- * ink and smoke comes down from the upper left, its edges billowing and its
- * tendrils waving like hair under water, its narrow eyes glowing white. Below
- * it a swordsman in a long coat stands on a speckled ridge, looking up at it,
- * while grey wisps rise round the ridge. The dragon lowers its head toward
- * him and narrows its eyes, opens its jaw a little and breathes one long,
- * rolling wave of ink smoke over him from right to left. Inside the smoke he
- * sets his feet lower and rests his hand on his sword's hilt; the smoke
- * drifts out to the left, and he stands where he stood. The dragon's eyes
- * flare and settle. Then the dragon comes apart into smoke, a last wave of
- * ink rolls across the picture and takes the paper with it, and its eyes go
- * last. Five seconds (LENGTH, below). The one colour is the red of the seal.
+ * Stark black ink on white paper. A colossal dragon head of ink and smoke
+ * comes down from the upper left, its edges billowing and its tendrils
+ * waving like hair under water, its narrow eyes glowing white, while its
+ * body coils through rolling cloud on either side. Below it a swordsman in a
+ * long coat stands on a speckled ridge, looking up at it, while grey wisps
+ * rise round the ridge. On a wide screen the land runs on to the edges: a
+ * crag with a wind-bent pine across a chasm at the left, a spire with
+ * another rising out of the valley at the right, and ranges of peaks fading
+ * back into the mist. The dragon lowers its head toward him and narrows its
+ * eyes, opens its jaw a little and breathes one long, rolling wave of ink
+ * smoke that breaks in front of him: most of it rolls over him from right
+ * to left and on over the crag, the rest down the valley to the right.
+ * Inside the smoke he sets his feet lower and rests his hand on his sword's
+ * hilt; the smoke rolls out of the picture, and he stands where he stood.
+ * The dragon's eyes flare and settle. Then the dragon comes apart into
+ * smoke, a last wave of ink rolls across the picture and takes the paper
+ * with it, and its eyes go last. Five seconds (LENGTH, below). The one
+ * colour is the red of the seal.
  *
  * Ink only ever darkens the paper, so smoke over the swordsman hides him only
- * where it is as black as he is. The camera never moves. The whole of it is a
+ * where it is as black as he is; only the clouds and the dragon's eyes
+ * lighten what lies behind them. The camera never moves. The whole of it is a
  * pure function of time: createScene().render(t) fills a grid of characters
  * and the colours behind them, and the stage (ascii-stage.js) paints that
  * grid on a canvas.
  */
 const InkDragon = (() => {
   'use strict';
-  const { code, clamp01, lerp, smooth, mulberry32, hash } = AsciiStage;
+  const { code, clamp01, lerp, smooth, mulberry32, hash, noise } = AsciiStage;
 
   // The story's timeline, in the seconds of the user's description. Where a
   // moment differs, the description's own time is in brackets: the calm at
@@ -131,18 +138,83 @@ const InkDragon = (() => {
   const DOWN = [-0.011, 0.052], TIP = [0.006, -0.024];
 
   // The ridge's crest, from below the left of the painting (a wider screen
-  // sees it end in a rounded shoulder) down to the bottom edge.
+  // sees it end in a rounded shoulder above a chasm) down to the bottom edge.
   const RIDGE = traced([[-0.48, 1.1], [-0.38, 0.95], [-0.28, 0.85], [-0.18, 0.795], [-0.08, 0.772], [0, 0.775], [0.1, 0.8], [0.2, 0.828], [0.3, 0.848],
     [0.4, 0.862], [0.47, 0.87], [0.55, 0.886], [0.62, 0.91], [0.67, 0.935], [0.71, 0.965], [0.74, 1.0], [0.77, 1.08]]);
   // Where grey wisps rise: [x, y, half width, half height, strength], behind him and round the ridge.
   const WISPS = [[0.26, 0.7, 0.13, 0.13, 1], [0.04, 0.74, 0.1, 0.06, 0.8], [0.66, 0.89, 0.05, 0.05, 0.55], [-0.15, 0.75, 0.08, 0.05, 0.5]].map(([x, y, w, h, k]) => [x * A, y, w * A, h, k]);
-  // The breath rolls along this path, in painting heights: from the mouth
-  // (added in createScene) down in front of him, then left along the ridge
-  // and out of the picture. It is breathed out as PUFFS puffs of smoke, one
-  // every EVERY story seconds.
-  const BREATH = [[0.322, 0.665], [0.285, 0.74], [0.2, 0.79], [0.06, 0.8], [-0.12, 0.79], [-0.4, 0.77], [-1.0, 0.75]];
-  const PUFFS = 23, EVERY = 0.07;
+  // The breath rolls along these paths, in painting heights, from the mouth
+  // (added in createScene) down to where it breaks in front of him. Most of
+  // it rolls left along the ridge and on up over the crag; the rest spills
+  // down the ridge's slope, under the writing and the seal, and away along
+  // the valley to the right. Each runs on past the edge of the screen (added
+  // in createScene too). It is breathed out as puffs of smoke, PUFFS to the
+  // left and SPILL to the right, one every EVERY story seconds.
+  const BREATH = [[0.322, 0.665], [0.285, 0.74], [0.2, 0.79], [0.06, 0.8], [-0.12, 0.79], [-0.28, 0.765], [-0.4, 0.69], [-0.5, 0.6], [-0.64, 0.52], [-0.9, 0.49]];
+  const SPILLWAY = [[0.3, 0.76], [0.33, 0.86], [0.39, 0.93], [0.48, 0.97], [0.62, 0.96], [0.78, 0.92], [0.92, 0.82], [1.05, 0.77], [1.2, 0.81], [1.4, 0.85]];
+  const PUFFS = 23, SPILL = 16, EVERY = 0.07;
   const travel = (age) => 0.5 * age + 0.22 * (1 - Math.exp(-age / 0.3)); // how far along the path a puff has come: a burst out of the jaw, then a steady roll
+  const REACH = 0.82; // how far a puff has come at 1.2 s old; a wider screen speeds the breath up so that it still reaches the edge at about that age
+
+  // The land past the painting's edges, for screens wider than it, in
+  // painting heights. MID is the middle of the painting's subject, his ridge
+  // and the dragon's head: the nearer scenery leaves it to the mist.
+  const MID = 0.3;
+  // Far ranges of mountains receding into the mist, farthest and palest
+  // first. Each is a ridgeline of ridged noise, so it never repeats, crisp
+  // and darkest along its crest and paling down into the mist below. For
+  // each: its grey at the crest; the lowest its crest gets, and how far its
+  // peaks rise above that; how far below the crest the mist has it; how far
+  // it is drawn down into the mist around MID; and a key, so each is its own.
+  const RANGES = [
+    { ink: 0.78, base: 0.56, rise: 0.3, fade: 0.2, sink: 0.12, key: 11 },
+    { ink: 0.6, base: 0.68, rise: 0.3, fade: 0.17, sink: 0.3, key: 23 },
+    { ink: 0.4, base: 0.8, rise: 0.28, fade: 0.15, sink: 0.4, key: 37 },
+  ];
+  // The near land either side of his ridge, each a crest traced from left to
+  // right in straight runs, the way rock breaks: a leaning crag across a
+  // chasm at the left, its broken top a little above his head, and a spire
+  // rising out of the valley at the right. Past them, low rocks run on along
+  // the bottom.
+  const CRAG = [[-0.96, 1.1], [-0.88, 0.95], [-0.82, 0.86], [-0.775, 0.77], [-0.74, 0.67], [-0.715, 0.6], [-0.688, 0.563], [-0.66, 0.545], [-0.635, 0.527], [-0.612, 0.515], [-0.588, 0.528], [-0.565, 0.522], [-0.54, 0.535], [-0.512, 0.546], [-0.488, 0.572], [-0.466, 0.615], [-0.45, 0.68], [-0.436, 0.76], [-0.42, 0.85], [-0.4, 0.93], [-0.37, 1.1]];
+  const SPIRE = [[0.8, 1.1], [0.85, 0.96], [0.885, 0.87], [0.905, 0.78], [0.925, 0.69], [0.945, 0.63], [0.97, 0.6], [0.995, 0.587], [1.02, 0.593], [1.045, 0.615], [1.06, 0.66], [1.075, 0.74], [1.09, 0.83], [1.11, 0.9], [1.16, 0.95], [1.24, 0.98], [1.32, 1.1]];
+  // A wind-bent pine on each, each its own shape: [root, height, which way it
+  // leans (1 right, -1 left), its shape].
+  const PINES = [[-0.575, 0.524, 0.21, 1, 0], [0.99, 0.59, 0.2, -1, 1]];
+  // The pines in their own units: u out along the lean, v up from the root,
+  // in its heights. The trunk climbs and bends out over the drop, its boughs
+  // reach the same way, and pads of needles sit at their ends, flat
+  // underneath and heaped in lumps on top: [u, v, half width, half height].
+  // The first bends early and spreads; the second climbs straight, then
+  // reaches out in one long arm that droops at its end.
+  const SHAPES = [
+    {
+      trunk: [[0, 0], [0.05, 0.2], [0.14, 0.42], [0.3, 0.58], [0.55, 0.66], [0.82, 0.64]],
+      boughs: [[[0.14, 0.42], [-0.06, 0.56], [-0.2, 0.56]], [[0.3, 0.58], [0.35, 0.78], [0.44, 0.86]], [[0.06, 0.28], [0.3, 0.32], [0.62, 0.28]]],
+      pads: [[0.82, 0.7, 0.3, 0.15], [0.44, 0.9, 0.24, 0.14], [0.62, 0.33, 0.25, 0.13], [-0.2, 0.6, 0.17, 0.12], [0.14, 0.68, 0.15, 0.11]],
+    },
+    {
+      trunk: [[0, 0], [-0.03, 0.25], [0, 0.5], [0.1, 0.68], [0.3, 0.76], [0.55, 0.74], [0.78, 0.66], [0.92, 0.57]],
+      boughs: [[[0, 0.5], [-0.15, 0.6], [-0.25, 0.65]], [[0.1, 0.68], [0.12, 0.88], [0.2, 0.97]], [[0.55, 0.74], [0.62, 0.84]]],
+      pads: [[0.9, 0.6, 0.24, 0.12], [0.62, 0.86, 0.26, 0.13], [0.2, 0.98, 0.2, 0.12], [-0.25, 0.67, 0.15, 0.11], [0.38, 0.8, 0.14, 0.1]],
+    },
+  ];
+  // The dragon's body, coiling through the sky either side of its head: a
+  // middle line, its radius at either end, and which side its back is on
+  // (1 or -1), where a crest of smoky spines runs. At the left it arches up
+  // out of the clouds and dives back in; at the right its tail rises out of
+  // them, sweeps across and flicks up at its tip. Low down, where the clouds
+  // are, each thins away into them (DIVE).
+  const COILS = [
+    [[[-0.15, 0.45], [-0.18, 0.33], [-0.24, 0.2], [-0.32, 0.12], [-0.42, 0.095], [-0.52, 0.12], [-0.6, 0.19], [-0.66, 0.3], [-0.7, 0.43]], 0.032, 0.028, 1],
+    [[[0.7, 0.45], [0.72, 0.33], [0.77, 0.21], [0.85, 0.135], [0.95, 0.12], [1.04, 0.16], [1.1, 0.23], [1.16, 0.24], [1.2, 0.18]], 0.031, 0.004, 1],
+  ];
+  const SPINE = [0.024, 0.042], DIVE = [0.29, 0.37]; // how far the spines stand out from its back, and how far apart they are; where it thins into the clouds
+  // Banks of rolling cloud the coils dive into: [middle, the line their
+  // billows sit on, half width, size of a billow]. They drift slowly left,
+  // DRIFT painting heights a second. A wider screen gets more.
+  const BANKS = [[-0.17, 0.335, 0.12, 0.048], [-0.68, 0.325, 0.12, 0.048], [0.72, 0.335, 0.12, 0.048], [1.25, 0.38, 0.12, 0.042]];
+  const DRIFT = 0.012;
 
   // The swordsman: his middle, the top of his hair, and his height.
   const MAN = [0.469 * A, 0.57, 0.298];
@@ -250,6 +322,14 @@ const InkDragon = (() => {
     const ex = b[0] - a[0], ey = b[1] - a[1], f = clamp01(((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey || 1)), dx = x - a[0] - ex * f, dy = y - a[1] - ey * f;
     return dx * dx + dy * dy;
   }
+  // A crest traced in straight runs from left to right: its height at x, or
+  // far below the picture outside it.
+  const crestOf = (pts) => (x) => {
+    if (x <= pts[0][0] || x >= pts[pts.length - 1][0]) return 9;
+    let j = 1;
+    while (pts[j][0] < x) j++;
+    return lerp(pts[j - 1][1], pts[j][1], (x - pts[j - 1][0]) / (pts[j][0] - pts[j - 1][0]));
+  };
 
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const rand = mulberry32(seed), R = (a, b) => a + (b - a) * rand();
@@ -291,10 +371,48 @@ const InkDragon = (() => {
       thr[p] = (order[p] + 0.6 * hash(c + salt, h)) % 1;
     }
 
-    // The ridge never moves: its ink, worked out once. Dark and speckled,
-    // ragged along the crest with dry-brush streaks running down its slope,
-    // and a spray of fine specks just above it.
-    const crest = new Float32Array(cols), ridgeK = new Float32Array(N), ridgeL = new Float32Array(N), ridgeMarks = [];
+    // How far the world runs past the screen's edges, in painting heights:
+    // what lies past the painting is built only this far.
+    const xMin = X(0) - 0.1, xMax = X(cols - 1) + 0.1;
+
+    // The far ranges never move: worked out once, farthest first, each laid
+    // over those behind it. Each is darkest in a crisp line along its crest,
+    // with dry-brush strokes hanging from it, and pales down into the mist,
+    // hiding the ranges behind. Moss dots of darker ink sit along the nearer
+    // two's crests, as a brush puts them.
+    const back = new Float32Array(N).fill(1), backMarks = [];
+    {
+      const ridged = (x, key) => { const v = 1 - Math.abs(2 * noise(x, key) - 1); return v * v; }; // 0 to 1, peaking sharply
+      const dots = [];
+      RANGES.forEach((g, n) => {
+        const crestAt = (x) => g.base + g.sink * smooth(0.78, 0.4, Math.abs(x - MID)) - g.rise * (0.55 * ridged(x * 2.3, g.key) + 0.3 * ridged(x * 5.5, g.key + 1) + 0.15 * ridged(x * 14, g.key + 2));
+        for (let c = 0; c < cols; c++) {
+          const x = X(c), top = crestAt(x);
+          for (let h = Math.max(0, Math.floor(H(top))); h < H2; h++) {
+            const y = Y(h), p = h * cols + c, depth = y - top, cover = clamp01(0.5 + depth * F);
+            if (depth > g.fade) { back[p] = lerp(back[p], 1, cover); continue; } // all mist
+            const stroke = 0.09 * smooth(0.6, 0.85, noise(x * 45 + o[2], y * 4 + g.key)) * (1 - smooth(0, 0.35 * g.fade, depth)); // dry-brush strokes hanging from the crest
+            const l = depth * F < 1.3 ? g.ink - 0.1 : g.ink - stroke + (1 - g.ink) * smooth(0, g.fade, depth) ** 0.8;
+            back[p] = lerp(back[p], l, cover);
+          }
+          if (n && hash(c, g.key) < 0.07) { // a moss dot just under the crest
+            const h = Math.floor(H(top + 0.008 + 0.01 * hash(c, g.key + 1))), p = h * cols + c, l = g.ink - 0.2;
+            if (h >= 0 && h < H2) { back[p] = Math.min(back[p], l); dots.push(p, l); }
+          }
+        }
+      });
+      for (let k = 0; k < dots.length; k += 2) { // a speck on the dots still on top, not hidden by a nearer range
+        const p = dots[k];
+        if (back[p] <= dots[k + 1] + 0.01 && hash(p, 77) < 0.5) backMarks.push(p % cols, ((p / cols) | 0) >> 1, SPECK[(hash(p, 78) * 5) | 0], dots[k + 1] - 0.25);
+      }
+    }
+
+    // The near land never moves either: its ink, worked out once. His ridge
+    // is dark and speckled, ragged along the crest with dry-brush streaks
+    // running down its slope, and a spray of fine specks just above it. The
+    // crag, the spire and the low rocks past them are the same, their streaks
+    // running down their faces. On them stand the two pines.
+    const crest = new Float32Array(cols), nearK = new Float32Array(N), nearL = new Float32Array(N), nearMarks = [];
     {
       const edge = spline(RIDGE, 24, false);
       for (let c = 0, j = 1; c < cols; c++) {
@@ -308,16 +426,136 @@ const InkDragon = (() => {
         for (let h = Math.max(0, Math.floor(H(top - 0.01))); h < H2; h++) {
           const y = Y(h), p = h * cols + c, depth = y - top;
           const streak = smooth(0.62, 0.85, soft(x * 30 + y * 18 + o[1], (y - x * 0.5) * 160)) * (1 - smooth(0.004, 0.035, depth));
-          ridgeK[p] = clamp01(0.5 + depth * F * 1.4);
-          ridgeL[p] = 0.04 + 0.08 * soft(x * 40 + o[2], y * 40) + 0.45 * streak;
+          nearK[p] = clamp01(0.5 + depth * F * 1.4);
+          nearL[p] = 0.04 + 0.08 * soft(x * 40 + o[2], y * 40) + 0.45 * streak;
         }
         for (let r = Math.max(0, Math.floor(H(top - 0.03) / 2)); r < rows; r++) {
           const depth = Y(r * 2 + 1) - top, n = hash(c + salt, r);
-          if (depth < -0.004 && depth > -0.025 && n < 0.16 * (1 + depth / 0.025)) ridgeMarks.push(c, r, SPECK[(hash(r, c) * 4) | 0], 0.1); // spray above the crest
-          else if (depth > 0.012 && n < 0.05 + 0.1 * (1 - smooth(0.012, 0.06, depth))) ridgeMarks.push(c, r, SPECK[(hash(r, c + 9) * 5) | 0], 0.36 + 0.15 * hash(c, r + 3)); // light speckle in the ink
+          if (depth < -0.004 && depth > -0.025 && n < 0.16 * (1 + depth / 0.025)) nearMarks.push(c, r, SPECK[(hash(r, c) * 4) | 0], 0.1); // spray above the crest
+          else if (depth > 0.012 && n < 0.05 + 0.1 * (1 - smooth(0.012, 0.06, depth))) nearMarks.push(c, r, SPECK[(hash(r, c + 9) * 5) | 0], 0.36 + 0.15 * hash(c, r + 3)); // light speckle in the ink
         }
       }
     }
+    {
+      const crag = crestOf(CRAG), spire = crestOf(SPIRE);
+      const low = (x) => lerp(1.3, 0.9 + 0.22 * (noise(x * 2.5, 91) - 0.45), smooth(-0.92, -1.12, x) + smooth(1.26, 1.46, x)); // low rocks out of the mist, past the crag and the spire
+      const top = new Float32Array(cols), side = new Float32Array(N);
+      for (let c = 0; c < cols; c++) {
+        const x = X(c);
+        top[c] = Math.min(crag(x), spire(x), low(x)) + 0.006 * (noise(x * 80, 3) - 0.5) + 0.004 * (noise(x * 240, 5) - 0.5);
+      }
+      for (let h = 0; h < H2; h++) { // how far each half cell of rock is from the paper at its side
+        const y = Y(h);
+        for (let c = 0, run = 0; c < cols; c++) { run = y > top[c] ? run + px / F : 0; side[h * cols + c] = run; }
+        for (let c = cols - 1, run = 0; c >= 0; c--) { run = y > top[c] ? run + px / F : 0; const p = h * cols + c; if (run < side[p]) side[p] = run; }
+      }
+      for (let c = 0; c < cols; c++) {
+        const x = X(c), tc = top[c];
+        if (tc > BOTTOM + 0.03) continue;
+        for (let h = Math.max(0, Math.floor(H(tc - 0.01))); h < H2; h++) {
+          const y = Y(h), p = h * cols + c, depth = y - tc, k = clamp01(0.5 + depth * F * 1.4);
+          if (k <= nearK[p]) continue;
+          const streak = smooth(0.6, 0.85, noise(x * 150 + o[1], y * 10)) * (1 - smooth(0.004, 0.045, Math.min(depth, side[p]))); // pale dry-brush streaks down the faces, near the paper
+          nearK[p] = k; nearL[p] = 0.04 + 0.08 * noise(x * 40 + o[2], y * 40) + 0.45 * streak;
+        }
+        for (let r = Math.max(0, Math.floor(H(tc - 0.03) / 2)); r < rows; r++) {
+          const depth = Y(r * 2 + 1) - tc, n = hash(c + salt, r + 500);
+          if (depth < -0.004 && depth > -0.025 && n < 0.16 * (1 + depth / 0.025)) nearMarks.push(c, r, SPECK[(hash(r, c) * 4) | 0], 0.1);
+          else if (depth > 0.012 && n < 0.05 + 0.1 * (1 - smooth(0.012, 0.06, depth))) nearMarks.push(c, r, SPECK[(hash(r, c + 9) * 5) | 0], 0.36 + 0.15 * hash(c, r + 3));
+        }
+      }
+      // The pines: the trunk in round dabs of ink, thinning as it climbs; the
+      // boughs, too thin to paint, in line characters; and the pads of
+      // needles, domed on top and flatter underneath, bristling at the edges.
+      const blot = (x, y, rad) => {
+        const sc = C(x) * px, sh = H(y), reach = rad * F + 1;
+        for (let h = Math.max(0, Math.floor(sh - reach)), he = Math.min(H2 - 1, Math.ceil(sh + reach)); h <= he; h++) {
+          for (let c = Math.max(0, Math.floor((sc - reach) / px)), ce = Math.min(cols - 1, Math.ceil((sc + reach) / px)); c <= ce; c++) {
+            const k = clamp01(rad * F + 0.5 - Math.hypot((c + 0.5) * px - sc, h + 0.5 - sh)), p = h * cols + c;
+            if (k > nearK[p]) { nearK[p] = k; nearL[p] = 0.05; }
+          }
+        }
+      };
+      for (const [rx, ry, size, lean, shape] of PINES) {
+        const at = ([u, v]) => [rx + lean * u * size, ry - v * size], { trunk: stem, boughs, pads } = SHAPES[shape];
+        const trunk = strand(stem.map(at), 0.5 / F);
+        for (let i = 0; i < trunk.n; i++) blot(trunk.x[i], trunk.y[i], lerp(0.075, 0.03, trunk.s[i] / trunk.len) * size);
+        for (const b of boughs) {
+          const pts = b.map(at);
+          for (let j = 1; j < pts.length; j++) line(C(pts[j - 1][0]), H(pts[j - 1][1]) / 2, C(pts[j][0]), H(pts[j][1]) / 2, (c, r, ch) => nearMarks.push(c, r, ch, 0.05));
+        }
+        for (const [u, v, a, b] of pads) {
+          const [cx, cy] = at([u, v]), w = a * size, t = b * size, key = 50 * (cx + cy);
+          for (let c = Math.max(0, Math.floor(C(cx - w))), ce = Math.min(cols - 1, Math.ceil(C(cx + w))); c <= ce; c++) {
+            const x = X(c), f = (x - cx) / w, dome = 1 - f * f;
+            if (dome <= 0) continue;
+            const top = cy - t * (Math.sqrt(dome) * (0.55 + 0.7 * noise(f * 2.6 + key, 7)) + 0.25 * (hash(c + salt, 41) - 0.5)); // heaped in two or three lumps, needles bristling
+            const bottom = cy + t * (0.35 * dome + 0.25 * (hash(c + salt, 43) - 0.5));
+            for (let h = Math.max(0, Math.floor(H(top))), he = Math.min(H2 - 1, Math.floor(H(bottom))); h <= he; h++) {
+              const p = h * cols + c;
+              nearK[p] = 1; nearL[p] = 0.05 + 0.06 * noise(x * 200, Y(h) * 200 + o[3]);
+              if (h & 1 && hash(c + salt, h + 600) < 0.12) nearMarks.push(c, h >> 1, SPECK[(hash(h, c) * 5) | 0], 0.42); // light speckle among the needles
+            }
+          }
+        }
+      }
+    }
+    const nearAt = [];
+    for (let p = 0; p < N; p++) if (nearK[p] > 0) nearAt.push(p);
+
+    // The coils never move but for their billowing edges. Worked out once,
+    // for each half cell near one: how far it is from the coil's skin
+    // (negative inside), spines and all, and its ink, dry-brushed in streaks
+    // along the body, strongest toward its edges. Low down each coil thins
+    // away into the clouds it dives into.
+    const coilD = new Float32Array(N).fill(9), coilL = new Float32Array(N), coilAt = [];
+    {
+      const along = new Float32Array(N), across = new Float32Array(N), girth = new Float32Array(N);
+      for (const [pts, r0, r1, backSide] of COILS) {
+        const st = strand(pts, Math.max(1.5 / F, 0.02)); // straight runs, shorter than the spines are apart: any shorter only costs time
+        for (let i = 1; i < st.n; i++) {
+          const ax = st.x[i - 1], ay = st.y[i - 1], ex = st.x[i] - ax, ey = st.y[i] - ay, e2 = ex * ex + ey * ey || 1, el = Math.sqrt(e2);
+          const ra = lerp(r0, r1, (st.s[i - 1] / st.len) ** 1.6), rb = lerp(r0, r1, (st.s[i] / st.len) ** 1.6), reach = Math.max(ra, rb) + SPINE[0] + 0.07, reach2 = reach * reach;
+          const c0 = Math.max(0, Math.floor(C(Math.min(ax, ax + ex) - reach))), c1 = Math.min(cols - 1, Math.ceil(C(Math.max(ax, ax + ex) + reach)));
+          const h0 = Math.max(0, Math.floor(H(Math.min(ay, ay + ey) - reach))), h1 = Math.min(H2 - 1, Math.ceil(H(Math.max(ay, ay + ey) + reach)));
+          for (let h = h0; h <= h1; h++) {
+            const y = Y(h), sink = 0.09 * smooth(DIVE[0], DIVE[1], y);
+            for (let c = c0; c <= c1; c++) {
+              const x = X(c), f = clamp01(((x - ax) * ex + (y - ay) * ey) / e2), dx = x - ax - ex * f, dy = y - ay - ey * f, q = dx * dx + dy * dy;
+              if (q > reach2) continue;
+              const p = h * cols + c, r = lerp(ra, rb, f), bare = Math.sqrt(q) - r + sink;
+              if (bare - SPINE[0] >= coilD[p]) continue; // nearer to another run, spine or no spine
+              const s = lerp(st.s[i - 1], st.s[i], f), u = (ex * dy - ey * dx) / el, tooth = ((s / SPINE[1]) % 1) - 0.35; // a spine every SPINE[1] along its back, leaning toward the tail
+              const d = bare - (u * backSide > 0 ? (SPINE[0] * r) / r0 * Math.max(0, 1 - Math.abs(tooth) / 0.35) ** 1.5 : 0);
+              if (d < coilD[p]) { coilD[p] = d; along[p] = s; across[p] = u; girth[p] = r; }
+            }
+          }
+        }
+      }
+      for (let p = 0; p < N; p++) {
+        if (coilD[p] > 0.08) continue;
+        coilL[p] = 0.09 + 0.55 * smooth(0.64, 0.86, noise(along[p] * 12 + o[7], across[p] * 120)) * (0.3 + 0.7 * smooth(0.35, 0.95, Math.abs(across[p]) / girth[p])); // a shade off the head's black: it is farther off
+        coilAt.push(p);
+      }
+    }
+
+    // The clouds: each bank a row of round billows sitting on a line, the
+    // biggest in the middle with a few smaller ones heaped on top. They are
+    // part of the layout, so hashes place them, never the seed: a screen
+    // wider than the banks above gets more along the top, none like another.
+    const banks = [...BANKS];
+    for (let i = 0, x = 1.62; x < xMax + 0.3; i++, x += 0.42 + 0.2 * hash(i, 51)) banks.push([x + 0.1 * hash(i, 52), 0.04 + 0.34 * hash(i, 53), 0.09 + 0.06 * hash(i, 54), 0.035 + 0.015 * hash(i, 55)]);
+    for (let i = 0, x = -1.12; x > xMin - 0.3; i++, x -= 0.42 + 0.2 * hash(i, 61)) banks.push([x - 0.1 * hash(i, 62), 0.04 + 0.34 * hash(i, 63), 0.09 + 0.06 * hash(i, 64), 0.035 + 0.015 * hash(i, 65)]);
+    const clouds = banks.map(([bx, by, half, size], key) => {
+      const n = Math.max(3, Math.round((1.6 * half) / size)), lean = 0.6 + 0.8 * hash(key, 99), billows = []; // lean: where along it the bank heaps highest
+      for (let j = 0; j < n; j++) {
+        const f = (j + 0.5) / n, bell = Math.sin(Math.PI * f ** lean), r = size * (0.5 + 0.7 * bell) * (0.75 + 0.5 * hash(key, j)), x = bx - half + 2 * half * f;
+        billows.push([x + 0.35 * size * (hash(j, key + 70) - 0.5), by - 0.55 * r * bell + 0.3 * size * (hash(j, key + 75) - 0.5), r, 6.28 * hash(key + 80, j)]);
+        if (bell > 0.6 && hash(j, key + 95) < 0.7) billows.push([x + 0.6 * size * (hash(j, key + 90) - 0.5), by - r * (0.55 * bell + 0.7), r * (0.5 + 0.25 * hash(j, key + 97)), 6.28 * hash(key + 85, j)]);
+      }
+      return { billows, x0: bx - half - 2 * size, x1: bx + half + 2 * size, y0: by - 3 * size, y1: by + 1.6 * size, base: by, size };
+    });
+    const cl = new Float32Array(N), cu = new Float32Array(N), cv = new Float32Array(N), cr = new Float32Array(N); // the billow over each half cell: how far inside it, where in it, and how many half rows in from its edge
 
     // Where the grey wisps may rise, and how strongly, worked out once: they
     // come up from behind the ridge and fade as they climb.
@@ -394,8 +632,18 @@ const InkDragon = (() => {
       swing(LIP[0], LIP[1], -GAPE, tmp); shift(tmp[1], 1);
       return [(upper[0] + tmp[0] + moved[0]) / 2 - 0.004, (upper[1] + tmp[1] + moved[1]) / 2];
     })();
-    const path = strand([mouth, ...BREATH], 0.01);
-    const puffs = Array.from({ length: PUFFS }, (_, j) => ({ born: T.breathe + j * EVERY, turn: R(0, 6.28), size: R(0.8, 1.2) * lerp(1.2, 0.85, j / PUFFS), dark: R(0.8, 1.2) * lerp(1.25, 0.55, j / PUFFS) }));
+    // Each path runs on past its edge of the screen. On a screen wider than
+    // the painting a puff rolls along it faster (pace), so that the wave
+    // still reaches the edge while it is thick.
+    const ways = [[...BREATH, [Math.min(-1.2, xMin - 0.5), 0.48]], [...SPILLWAY, [Math.max(1.7, xMax + 0.5), 0.86]]].map((pts, j) => {
+      const way = strand([mouth, ...pts], 0.01);
+      let i = 0;
+      while (i < way.n - 1 && (j ? way.x[i] < xMax - 0.1 : way.x[i] > xMin + 0.1)) i++;
+      return { ...way, pace: Math.max(1, way.s[i] / REACH) };
+    });
+    const puffs = Array.from({ length: PUFFS }, (_, j) => ({ way: ways[0], born: T.breathe + j * EVERY, turn: R(0, 6.28), size: R(0.8, 1.2) * lerp(1.2, 0.85, j / PUFFS), dark: R(0.8, 1.2) * lerp(1.25, 0.55, j / PUFFS) }));
+    const spill = mulberry32(seed + 101), S = (a, b) => a + (b - a) * spill(); // the spill's own random numbers, so the seed's other details stay as they were
+    for (let j = 0; j < SPILL; j++) puffs.push({ way: ways[1], born: T.breathe + 0.1 + j * EVERY, turn: S(0, 6.28), size: S(0.9, 1.2) * lerp(1.1, 0.85, j / SPILL), dark: S(0.8, 1.1) * lerp(1.1, 0.5, j / SPILL) });
     const fog = new Float32Array(N);
 
     // The writing and the seal.
@@ -427,14 +675,81 @@ const InkDragon = (() => {
       }
     }
 
-    function drawRidge() {
-      for (let p = Math.max(0, Math.floor(H(0.75)) * cols); p < N; p++) {
-        const k = ridgeK[p];
-        if (!k) continue;
-        dab(p, ridgeL[p], k);
-        if (k > 0.5 && (p / cols) & 1) clear(p % cols, ((p / cols) | 0) >> 1, 1);
+    // The near land, his ridge, the rocks and the pines, in front of
+    // everything behind them.
+    function drawNear() {
+      for (let j = 0; j < nearAt.length; j++) {
+        const p = nearAt[j], k = nearK[p];
+        dab(p, nearL[p], k);
+        if (k > 0.5 && (p / cols) & 1) clear(p % cols, ((p / cols) | 0) >> 1, 2);
       }
-      for (let k = 0; k < ridgeMarks.length; k += 4) put(ridgeMarks[k], ridgeMarks[k + 1], ridgeMarks[k + 2], ridgeMarks[k + 3], 1);
+      for (let k = 0; k < nearMarks.length; k += 4) put(nearMarks[k], nearMarks[k + 1], nearMarks[k + 2], nearMarks[k + 3], 2);
+    }
+
+    // The coils: solid ink, their edges billowing like the head's, smoke
+    // coming off them and curling at their edges, fine speckle in the ink.
+    // At the end they come apart into smoke with the head.
+    function drawCoils(s, ts) {
+      const part = parting(s), amp = 0.02 * (1 + 2.2 * part), fringe = 0.045 + 0.05 * part, edge = 0.8 / F, deep = -0.012 - amp - edge;
+      for (let j = 0; j < coilAt.length; j++) {
+        const p = coilAt[j], d = coilD[p], c = p % cols, h = (p - c) / cols;
+        let e = d, n = 0.5;
+        if (d > deep || part) { // near the skin: billowing
+          const x = X(c), y = Y(h);
+          n = 0.62 * soft(x * 36 + o[6], (y + BILLOW * ts) * 36) + 0.38 * soft(x * 85 - ts * 0.6, (y + 1.7 * BILLOW * ts) * 85 + o[6]);
+          e = d + amp * (2 * n - 1) - 0.04 * part * n;
+          if (e > fringe) continue;
+        }
+        const cover = clamp01(0.5 - e / edge);
+        dab(p, coilL[p] + 0.25 * part * n, cover);
+        if (e > 0) dab(p, 0.62, (1 - e / fringe) ** 2 * (0.7 + 0.5 * part) * n); // smoke coming off it
+        if (!(h & 1)) continue;
+        const r = h >> 1, g = hash(c + salt, r + 300);
+        if (cover > 0.9) { // fine speckle in the ink
+          if (g < 0.08) put(c, r, SPECK[(g * 100) % 5 | 0], 0.36 + 0.15 * hash(c, r), 2); else clear(c, r, 2);
+        } else if (e > 0 && e < fringe * 0.7 && g > 0.93 && c > 0 && c < cols - 1 && h < H2 - 1) { // a curl of smoke at its edge
+          const gx = coilD[p + 1] - coilD[p - 1], gy = coilD[p + cols] - coilD[p - cols];
+          put(c, r, Math.abs(gy) > Math.abs(gx) * 1.4 ? WAVE : gx < 0 ? OPEN : CLOSE, 0.08, 2, 1);
+        }
+      }
+    }
+
+    // The clouds, drifting left: white where they lie in front of the coils,
+    // greyer toward the bottom of each billow, ringed in grey round its top,
+    // and thinning away underneath. Curls of ink mark their outlines; they
+    // are fixed to the cloud, so they drift with it.
+    function drawClouds(ts) {
+      const shift = -DRIFT * ts;
+      for (const b of clouds) {
+        const c0 = Math.max(0, Math.floor(C(b.x0 + shift))), c1 = Math.min(cols - 1, Math.ceil(C(b.x1 + shift)));
+        const h0 = Math.max(0, Math.floor(H(b.y0))), h1 = Math.min(H2 - 1, Math.ceil(H(b.y1)));
+        if (c0 > c1 || h0 > h1) continue;
+        for (let h = h0; h <= h1; h++) cl.fill(0, h * cols + c0, h * cols + c1 + 1);
+        for (const [bx, by, r0, ph] of b.billows) {
+          const r = r0 * (1 + 0.06 * Math.sin(0.9 * ts + ph)), x = bx + shift;
+          for (let h = Math.max(h0, Math.floor(H(by - r))), he = Math.min(h1, Math.ceil(H(by + r))); h <= he; h++) {
+            const dy = (Y(h) - by) / r;
+            for (let c = Math.max(c0, Math.floor(C(x - r))), ce = Math.min(c1, Math.ceil(C(x + r))); c <= ce; c++) {
+              const dx = (X(c) - x) / r, a = 1 - dx * dx - dy * dy, p = h * cols + c;
+              if (a > cl[p]) { cl[p] = a; cu[p] = dx; cv[p] = dy; cr[p] = (1 - Math.sqrt(1 - a)) * r * F; }
+            }
+          }
+        }
+        for (let h = h0; h <= h1; h++) {
+          const under = 1 - smooth(b.base - 0.1 * b.size, b.base + 0.9 * b.size, Y(h));
+          for (let c = c0, p = h * cols + c0; c <= c1; c++, p++) {
+            const a = cl[p];
+            if (a <= 0) continue;
+            const v = cv[p], dry = smooth(0.28, 0.5, soft((X(c) - shift) * 40 + o[5], Y(h) * 40)); // the brush skips here and there along the outline
+            const rim = (1 - smooth(0.7, 2, cr[p])) * smooth(0.5, -0.3, v) * dry, k = clamp01(cr[p] + 0.3) * under; // rim: the ink round the top of each billow, at least a pixel wide
+            L[p] += (Math.min(lerp(1, 0.74, smooth(-0.1, 1, v)), lerp(1, 0.42, rim)) - L[p]) * k;
+            if (!(h & 1) || k < 0.5) continue;
+            const r = h >> 1;
+            if (rim > 0.5 && v < -0.2 && hash(Math.floor(C(X(c) - shift)) + salt, r + 700) < 0.3) put(c, r, Math.abs(cu[p]) < 0.35 ? WAVE : cu[p] < 0 ? OPEN : CLOSE, 0.45, 2);
+            else clear(c, r, 2);
+          }
+        }
+      }
     }
 
     // The swordsman, posed for story time s: his stance, his near arm, the
@@ -624,22 +939,24 @@ const InkDragon = (() => {
       }
     }
 
-    // The breath: one long rolling wave of ink smoke from the jaw, down in
-    // front of him and away along the ridge to the left. Its puffs swell as
-    // they go, and each circles the wave's axis, forward over the top and
-    // back underneath, so the wave rolls. Black-grey where they crowd
+    // The breath: one long rolling wave of ink smoke from the jaw, breaking
+    // in front of him. Most of it rolls away along the ridge to the left and
+    // up over the crag, the rest down the valley to the right. Its puffs
+    // swell as they go, and each circles the wave's axis, forward over the
+    // top and back underneath, so the wave rolls. Black-grey where they crowd
     // together, darkest toward its front, grey at its rims: he shows through
     // it as a darker shape, except where its blackest billows go over him.
-    // The oldest thin away first, as the wave drifts out of the picture.
+    // The oldest thin away first, as the wave rolls out of the picture.
     function drawBreath(s) {
       fog.fill(0);
       let top = H2, bottom = 0;
       for (const b of puffs) {
         const age = s - b.born, k = b.dark * smooth(0, 0.12, age) * (1 - smooth(0.9, 2.1, age));
         if (k <= 0) continue;
-        const q = travel(age), r = b.size * (0.016 + 0.07 * (1 - Math.exp(-q / 0.18))) * (1 + 0.25 * age), turn = b.turn - 2.6 * age;
-        const f = clamp01((q + 0.85 * r * Math.cos(turn)) / path.len) * (path.n - 1.001), i = f | 0, u = f - i, a = 0.85 * r * Math.sin(turn) + 0.012 * age; // a: up from the axis, rising a little as it goes
-        const x = lerp(path.x[i], path.x[i + 1], u) + path.nx[i] * a, y = lerp(path.y[i], path.y[i + 1], u) + path.ny[i] * a;
+        const way = b.way, wide = smooth(0.15, 1, age), q = travel(age) * lerp(1, way.pace, wide), turn = b.turn - 2.6 * age;
+        const r = b.size * (0.016 + 0.07 * (1 - Math.exp(-q / 0.18))) * (1 + 0.25 * age) * lerp(1, Math.sqrt(way.pace), wide); // and swells more, the faster it rolls
+        const f = clamp01((q + 0.85 * r * Math.cos(turn)) / way.len) * (way.n - 1.001), i = f | 0, u = f - i, a = 0.85 * r * Math.sin(turn) + 0.012 * age; // a: up from the axis, rising a little as it goes
+        const x = lerp(way.x[i], way.x[i + 1], u) + way.nx[i] * a, y = lerp(way.y[i], way.y[i + 1], u) + way.ny[i] * a;
         const sx = C(x), sy = H(y), reach = 1.7 * r * F, w = 1 / (reach * reach);
         const h0 = Math.max(0, Math.floor(sy - reach)), h1 = Math.min(H2 - 1, Math.ceil(sy + reach));
         top = Math.min(top, h0); bottom = Math.max(bottom, h1);
@@ -707,9 +1024,12 @@ const InkDragon = (() => {
         glyph.fill(32); ink.fill(0); bold.fill(0); paint.fill(0); own.fill(0);
         if (t >= LENGTH) return this; // over: nothing is left on the page
         const s = t * SPEED; // where that is in the story
-        L.fill(1); vis.fill(1); veil.fill(0); eyeK.fill(0);
+        L.set(back); vis.fill(1); veil.fill(0); eyeK.fill(0);
+        for (let k = 0; k < backMarks.length; k += 4) put(backMarks[k], backMarks[k + 1], backMarks[k + 2], backMarks[k + 3], 1);
+        drawCoils(s, t);
+        drawClouds(t);
         drawWisps(t);
-        drawRidge();
+        drawNear();
         drawMan(s, t);
         drawDragon(s, t);
         if (s > T.breathe && s < T.flare + 0.2) drawBreath(s);
