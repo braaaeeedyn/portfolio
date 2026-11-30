@@ -14,15 +14,16 @@
  * pond, and its line drops straight down into the water, where four small
  * dark fish swim lazy loops around it. A far bank of trees and a small bare tree stand
  * at the left, shrubs and a bare tree on the bank at the right, a flock of
- * birds drifts across the misty sky. One fish nudges the line and the rod's
- * tip dips slightly, twice, with small rings on the water; it tugs, the tip
- * dips clearly and larger rings spread. He raises his eyes to the line and a
- * small closed smile comes, and his hands do not move. The fish lets go, the
- * tip rises back, and all four fish swim away out of the left of the picture;
- * the rings fade, and he lowers his eyes, still faintly smiling. Then one last
- * ring spreads from the line across the whole picture, and behind it the
- * painting loosens into the water like ink and is gone, the fisherman last, to
- * show the page. Five seconds (LENGTH, below).
+ * birds drifts across the misty sky. His face is a pale shape, softly shaded,
+ * with no features drawn in it. One fish nudges the line and the rod's tip
+ * dips slightly, twice, with small rings on the water; it tugs, the tip dips
+ * clearly and larger rings spread. He lifts his head a little to look at the
+ * line and a faint smile comes, and his hands do not move. The fish lets go,
+ * the tip rises back, and all four fish swim away out of the left of the
+ * picture; the rings fade, and he bows his head again, still faintly smiling.
+ * Then one last ring spreads from the line across the whole picture, and
+ * behind it the painting loosens into the water like ink and is gone, the
+ * fisherman last, to show the page. Five seconds (LENGTH, below).
  *
  * The painting is laid out in its own units, the height of the reference
  * picture, and seen through a camera that never moves: a wider screen shows
@@ -41,9 +42,9 @@ const PatientAngler = (() => {
   const T = {
     nudge: 1.4,   // one fish swims up to the line and nudges it: the tip dips slightly, twice (the description's 3.0)
     tug: 2.9,     // it tugs once, harder: the tip dips clearly (4.5)
-    look: 3.9,    // he raises his eyes to the line, and smiles (5.5)
+    look: 3.9,    // he lifts his head to look at the line, and smiles (5.5)
     release: 5.9, // the fish lets go, the tip rises back, and all four swim away to the left (7.5)
-    settle: 7.4,  // the rings fade, and he lowers his eyes, still smiling (9.0)
+    settle: 7.4,  // the rings fade, and he bows his head again, still smiling (9.0)
     last: 8.4,    // one last ring spreads from the line, and the painting loosens into the water behind it (10.0)
     end: 9.5,
   };
@@ -61,9 +62,8 @@ const PatientAngler = (() => {
   const GLIMMER = 0.5; // how fast the light on the water moves along it, in painting heights a second
 
   // Colours: warm greys from black ink through sepia to the white of the
-  // paint, the olive of the panel, a warm off-white for his skin and sepia for
-  // the fine lines of his face. `swatch` adds a run of colours and gives the
-  // index of the first.
+  // paint, the olive of the panel and a warm off-white for his skin. `swatch`
+  // adds a run of colours and gives the index of the first.
   const INK = ['#000000'];
   const swatch = (...colours) => INK.push(...colours) - colours.length;
   const NL = 40; // steps of grey
@@ -77,7 +77,6 @@ const PatientAngler = (() => {
   const GREY = swatch(...Array.from({ length: NL }, (_, i) => warm(i / (NL - 1))));
   const OLIVE = swatch('#3c3d28', '#4e4f33', '#61613e', '#75744b'); // the panel, from the shade of a fold to the lit side
   const SKIN = swatch('#c8b79e', '#ddd0bb', '#ece3d3', '#f8f2e7'); // shadow to light
-  const SEPIA = swatch('#3e3025', '#6a5444'); // the lines of his face: his eye and his smile
   const LIGHT = INK.map((_, k) => (k >= GREY && k < GREY + NL ? (k - GREY) / (NL - 1) : k >= SKIN && k < SKIN + 4 ? 0.82 : 0.3)); // how pale each colour is
   const tone = (L, th = 0.5) => GREY + Math.max(0, Math.min(NL - 1, Math.floor(L * (NL - 1) + th)));
   // The paper's own tone, and that tone thinning away at the end, in five
@@ -86,7 +85,7 @@ const PatientAngler = (() => {
   const THIN = swatch(...[1, 2, 3, 4, 5].map((k) => `rgba(${PAPER_RGB},${(k / 6).toFixed(3)})`)) - 1;
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, STAR, COLON, PLUS, LT, GT, VEE, HAT, QUOTE, OPEN, CLOSE, HASH, SEMI, RING] = code("|/\\_-'`,.~*:+<>v^\"()#;o");
+  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, STAR, COLON, PLUS, LT, GT, VEE, HAT, QUOTE, OPEN, CLOSE, HASH, SEMI] = code("|/\\_-'`,.~*:+<>v^\"()#;");
 
   // A line too thin to fill cells, drawn in slashes, bars and dashes chosen by
   // where it crosses each cell, as the plum blossom draws its twigs. Columns
@@ -126,8 +125,8 @@ const PatientAngler = (() => {
     return (x, y) => {
       if (x < left || x > right || y < top || y > foot) return false;
       let hit = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+        const xi = xs[i], yi = ys[i], xj = xs[j], yj = ys[j];
         if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
       }
       return hit;
@@ -140,6 +139,10 @@ const PatientAngler = (() => {
     return ya + (yb - ya) * clamp01((x - a) / (b - a));
   };
   const pulse = (s, at, width) => { const u = (s - at) / width; return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2; };
+  const apart = (x, y, [ax, ay], [bx, by]) => { // how far (x, y) is from the line from a to b
+    const dx = bx - ax, dy = by - ay, k = clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+    return Math.hypot(x - ax - k * dx, y - ay - k * dy);
+  };
 
   // ----- The painting, in its own units: heights of the reference picture,
   // x to the right and y down from its top left corner. The reference is
@@ -191,8 +194,8 @@ const PatientAngler = (() => {
 
   // The figure, traced from the reference in its pixels. It is drawn FIG
   // times the reference's size about SEAT, and his head HEAD times more again
-  // about NECK, so that at forty-odd rows his face is large enough to show
-  // his eyes and his smile.
+  // about NECK, so that at forty-odd rows his head is large enough to show it
+  // lift to the line and the hint of his smile.
   const FIG = 1.6, HEAD = 1.4;
   const SEAT = [455, 537], NECK = [492, 352];
   const LAP = [[372, 459], [388, 453], [405, 451], [424, 455], [445, 462], [470, 466], [500, 463], [524, 462], [540, 468], [547, 484], [546, 508], [541, 528], [520, 536], [480, 540], [430, 539], [398, 535], [376, 527], [363, 513], [357, 495], [360, 476], [365, 466]];
@@ -215,11 +218,20 @@ const PatientAngler = (() => {
     [0.55, [[440, 420], [426, 438], [418, 452]]],
   ];
   // His head, drawn HEAD times larger about NECK: the hair, tied up in a knot
-  // at the crown, its fringe over his brow and down past his ear; his face.
+  // at the crown, its fringe over his brow and down past his ear; his face, a
+  // pale shape with no features drawn in it, its profile one soft curve from
+  // brow to chin, bowed so that his chin is tucked in.
   const HAIR = [[465, 307], [468, 298], [475, 291], [485, 287], [497, 285], [508, 288], [516, 296], [521, 307], [524, 320], [529, 333], [537, 344], [526, 352], [512, 355], [503, 352], [499, 342], [496, 328], [492, 316], [486, 312], [477, 314], [470, 317]];
   const KNOT = [[486, 289], [489, 282], [496, 278], [504, 279], [509, 285], [506, 291]];
-  const FACE = [[470, 311], [466, 316], [465, 321], [463, 326], [460, 331], [458, 334], [462, 336], [463, 338], [464, 340], [466, 342], [468, 345], [471, 348], [476, 351], [483, 354], [487, 361], [501, 361], [501, 345], [497, 330], [494, 318], [488, 311], [479, 310]]; // bowed: his chin tucked in
-  const EYE = [473, 325], MOUTH = [469, 342];
+  const FACE = [[465.5, 309], [466, 316], [465, 322], [463.5, 328], [463, 333], [463.5, 337], [465, 341], [468, 345], [471, 348], [476, 351], [483, 354], [487, 361], [501, 361], [501, 345], [497, 330], [494, 318], [488, 311], [479, 310]];
+  // He looks up at the line by lifting his head: it turns up to LIFT radians
+  // about PIVOT, at the top of his neck behind his jaw, all of it above
+  // STILL[0] and less and less down his neck to none below STILL[1], so that
+  // it stays on his shoulders.
+  const LIFT = 0.16, PIVOT = [490, 346], STILL = [344, 356];
+  // His smile is no more than a faint shadow along the corner of his mouth,
+  // turning up toward his cheek: from, through, to.
+  const SMILE = [[472.5, 341], [474.5, 341], [478, 336.5]];
   // The rest of his hair, laid out in the painting's units, not the
   // reference's: it spreads down behind his basket, showing above its rim and
   // beside it, and lies along the pale back of the bank to the right,
@@ -397,7 +409,8 @@ const PatientAngler = (() => {
       if (rand() < 0.3 && c + 1 < cols) specks.push(h * cols + c + 1);
     }
 
-    // ----- The figure, painted once.
+    // ----- The figure, painted once with his head bowed. While he lifts it,
+    // render(t) paints him again in a box round his head, turned.
     const toBody = (x, y) => [SEAT[0] + (x * SRC - SEAT[0]) / FIG, SEAT[1] + (y * SRC - SEAT[1]) / FIG]; // the painting to the reference's pixels
     const toHead = ([sx, sy]) => [NECK[0] + (sx - NECK[0]) / HEAD, NECK[1] + (sy - NECK[1]) / HEAD];
     const fromRef = ([sx, sy], head = sy < NECK[1]) => { // a point of the figure, in the reference's pixels, to the painting
@@ -408,26 +421,36 @@ const PatientAngler = (() => {
     const [fl, ft] = fromRef([350, 270]), [, fb] = fromRef([0, 545]), fr = Math.max(...LOCKS.map((q) => q[0])); // to the end of his hair along the bank
     const fc0 = Math.max(0, Math.floor(toC(fl))), fc1 = Math.min(cols - 1, Math.ceil(toC(fr)));
     const fh0 = Math.max(0, Math.floor(toR(ft) * 2)), fh1 = Math.min(H2 - 1, Math.ceil(toR(fb) * 2));
-    const what = new Uint8Array(N);
     // His shoulders rise a little with each breath: the figure is painted
     // twice, at rest and breathing in, and each column of it takes one or the
     // other as the breath goes, so the rise runs along his shoulders.
     const lift = SRC / (PH * FIG); // one half row, in the reference's pixels
-    const figure = [new Uint8Array(N), new Uint8Array(N)];
     const [inLocks, inBasket, inLap, inPanel, inCollar, inMane, inHair, inKnot, inFace, inHands] = [LOCKS, BASKET, LAP, PANEL, COLLAR, MANE, HAIR, KNOT, FACE, HANDS].map(shape);
+    const inTorso = [0, 1].map((breath) => shape(TORSO.map(([sx, sy]) => [sx, sy - breath * lift * smooth(410, 365, sy)])));
     const nape = fromRef([0, 380])[1]; // below this his hair feathers at its edges
-    for (const breath of [0, 1]) {
-      const inTorso = shape(TORSO.map(([sx, sy]) => [sx, sy - breath * lift * smooth(410, 365, sy)]));
-      const F = figure[breath];
-      for (let h = fh0; h <= fh1; h++) for (let c = fc0; c <= fc1; c++) {
-        const x = X(c), y = Y(h), p = h * cols + c, [sx, sy] = toBody(x, y), [hx, hy] = toHead([sx, sy]);
+    // A point of his head, in the reference's pixels, turned up by `angle`
+    // radians (less down his neck): into `turned`, which it returns.
+    const turned = [0, 0];
+    const turn = (hx, hy, angle) => {
+      const a = angle * (1 - smooth(STILL[0], STILL[1], hy)), cs = Math.cos(a), sn = Math.sin(a), dx = hx - PIVOT[0], dy = hy - PIVOT[1];
+      turned[0] = PIVOT[0] + dx * cs - dy * sn; turned[1] = PIVOT[1] + dx * sn + dy * cs;
+      return turned;
+    };
+    // Paint him into F over columns c0 to c1 and half rows h0 to h1, breathing
+    // in (breath 1) or not, with his head lifted by `tilt`, and what of him is
+    // at each half cell into W (0: nothing of him); then his outline.
+    function paintFigure(F, W, breath, tilt, c0, c1, h0, h1) {
+      for (let h = h0; h <= h1; h++) for (let c = c0; c <= c1; c++) {
+        const x = X(c), y = Y(h), p = h * cols + c, [sx, sy] = toBody(x, y);
+        let [hx, hy] = toHead([sx, sy]);
+        if (tilt) [hx, hy] = turn(hx, hy, -tilt); // where this point of his head was before he lifted it
         let m = inLocks(x, y) ? TRAIL : 0; // behind everything else of him, his basket too
         if (inBasket(sx, sy)) m = WEAVE;
-        if (inLap(sx, sy) || inTorso(sx, sy)) m = ROBE;
+        if (inLap(sx, sy) || inTorso[breath](sx, sy)) m = ROBE;
         if (inPanel(sx, sy) && !inCollar(sx, sy)) m = PANELS;
         if (inMane(sx, sy) || inHair(hx, hy) || inKnot(hx, hy)) m = HAIRS;
         if (inFace(hx, hy) || inHands(sx, sy)) m = FLESH;
-        if (breath === 0) what[p] = m;
+        W[p] = m; F[p] = 0;
         if (!m) continue;
         const th = thr[p];
         if (m === ROBE) { // white, greyer low in his lap, at his back and in the hanging sleeve
@@ -441,12 +464,12 @@ const PatientAngler = (() => {
       // His outline, in ink: dark along the front of him and beneath, paler at
       // his back. His hair has none: below his head its edge feathers into
       // what is behind it, as ink does on damp paper.
-      for (let h = fh0; h <= fh1; h++) for (let c = fc0; c <= fc1; c++) {
+      for (let h = h0; h <= h1; h++) for (let c = c0; c <= c1; c++) {
         const p = h * cols + c;
         if (!F[p]) continue;
         const left = c === 0 || !F[p - 1], right = c === cols - 1 || !F[p + 1], up = h === 0 || !F[p - cols], down = h === H2 - 1 || !F[p + cols];
         const brush = 0.22 * noise(c * 0.35, h * 0.35); // the brush presses harder in some places than others
-        if (what[p] === HAIRS || what[p] === TRAIL) {
+        if (W[p] === HAIRS || W[p] === TRAIL) {
           if (Y(h) > nape && (left || right || up || down)) F[p] = tone(lerp(LIGHT[F[p]], LIGHT[back[p]], 0.25 + 1.5 * brush));
           continue;
         }
@@ -456,23 +479,37 @@ const PatientAngler = (() => {
         else if (right) F[p] = tone(0.55 + brush);
       }
     }
+    const figure = [new Uint8Array(N), new Uint8Array(N)], whats = [new Uint8Array(N), new Uint8Array(N)], what = whats[0];
+    for (const breath of [0, 1]) paintFigure(figure[breath], whats[breath], breath, 0, fc0, fc1, fh0, fh1);
+    // The box his head turns in, with a cell to spare all round: all that it
+    // covers bowed, half lifted and lifted. While it is lifted render(t)
+    // paints the box again into these, a cell beyond it copied from the rest
+    // of him for his outline.
+    let bx0 = 9, bx1 = -9, by0 = 9, by1 = -9;
+    for (const tilt of [0, LIFT / 2, LIFT]) for (const [hx, hy] of [...HAIR, ...KNOT, ...FACE]) {
+      const [x, y] = fromRef(turn(hx, hy, tilt), true);
+      bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
+    }
+    const bc0 = Math.max(fc0, Math.floor(toC(bx0)) - 1), bc1 = Math.min(fc1, Math.ceil(toC(bx1)) + 1);
+    const bh0 = Math.max(fh0, Math.floor((by0 - y0) * PH) - 1), bh1 = Math.min(fh1, Math.ceil((by1 - y0) * PH) + 1);
+    const inBox = (c, h) => c >= bc0 && c <= bc1 && h >= bh0 && h <= bh1;
+    const lifted = [new Uint8Array(N), new Uint8Array(N)], liftedW = [new Uint8Array(N), new Uint8Array(N)];
     // The figure's own glyphs: ink lines in the robe, strands in the hair, the weave of the basket.
-    const figG = new Uint8Array(C).fill(32), figI = new Uint8Array(C);
+    const figG = new Uint8Array(C).fill(32), figI = new Uint8Array(C), STRANDS = tone(0.32);
+    const strand = (c, r, W) => { const h = hash(c, r + 303), p = r * 2 * cols + c; return W[p] === HAIRS && W[p + cols] === HAIRS && h < 0.3 ? (h < 0.17 ? BACK : BAR) : 0; }; // a strand of his hair, in some of its cells
     const isWhat = (c, r, m) => what[r * 2 * cols + c] === m || what[(r * 2 + 1) * cols + c] === m;
     for (const [L, pts] of STROKES) for (let j = 1; j < pts.length; j++) {
       const [xa, ya] = fromRef(pts[j - 1]), [xb, yb] = fromRef(pts[j]);
       line(toC(xa), toR(ya), toC(xb), toR(yb), (c, r, gl) => { if (on(c, r) && isWhat(c, r, ROBE)) { figG[r * cols + c] = gl; figI[r * cols + c] = tone(L); } });
     }
     for (let r = Math.floor(fh0 / 2); r <= fh1 >> 1; r++) for (let c = fc0; c <= fc1; c++) {
-      const i = r * cols + c, h = hash(c, r + 303), p = r * 2 * cols + c;
-      if (what[p] === HAIRS && what[p + cols] === HAIRS && h < 0.3) { figG[i] = h < 0.17 ? BACK : BAR; figI[i] = tone(0.32); }
+      const i = r * cols + c, h = hash(c, r + 303), p = r * 2 * cols + c, hair = strand(c, r, what);
+      if (hair) { figG[i] = hair; figI[i] = STRANDS; }
       else if (what[p] === TRAIL && what[p + cols] === TRAIL && h < 0.3) { // strands that hang beside his basket, and lie along the bank where the hair is thin
         const lying = what[p - 2 * cols] !== TRAIL || what[p + 3 * cols] !== TRAIL;
         figG[i] = lying ? (h < 0.17 ? WAVE : DASH) : h < 0.17 ? BACK : BAR; figI[i] = tone(0.3);
       } else if (what[p] === WEAVE && what[p + cols] === WEAVE) { figG[i] = (c + r) & 1 ? HASH : PLUS; figI[i] = tone(r < toR(fromRef([0, 474])[1]) ? 0.62 : 0.34); }
     }
-    const [eyeX, eyeY] = fromRef(EYE, true), [mouthX, mouthY] = fromRef(MOUTH, true);
-    const eyeC = Math.floor(toC(eyeX)), eyeR = Math.floor(toR(eyeY)), mouthC = Math.floor(toC(mouthX)), mouthR = Math.floor(toR(mouthY));
     const wisps = WISPS.map(([dark, pts]) => ({ dark, pts, phase: R(0, 6.28) }));
 
     // ----- What moves.
@@ -702,15 +739,42 @@ const PatientAngler = (() => {
         line(toC(tx), toR(ty) + 0.3, toC(ENTRY[0]), toR(ENTRY[1]), set(tone(0.3), 0));
         drawRod(dip);
 
-        // The fisherman: his shoulders rising and falling with his breath.
+        // The fisherman: his shoulders rising and falling with his breath, and
+        // his head lifting a little as he looks up at the line, then bowing
+        // again. While it is lifted, the box round it is painted again, turned.
         const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / BREATH);
+        const tilt = LIFT * smooth(T.look, T.look + 0.45, s) * (1 - smooth(T.settle, T.settle + 0.6, s));
+        if (tilt) for (const b of [0, 1]) {
+          for (let h = Math.max(0, bh0 - 1); h <= Math.min(H2 - 1, bh1 + 1); h++) for (let c = Math.max(0, bc0 - 1); c <= Math.min(cols - 1, bc1 + 1); c++) {
+            const p = h * cols + c;
+            lifted[b][p] = figure[b][p]; liftedW[b][p] = whats[b][p];
+          }
+          paintFigure(lifted[b], liftedW[b], b, tilt, bc0, bc1, bh0, bh1);
+        }
+        const turning = (c, h) => tilt && inBox(c, h);
         for (let h = fh0; h <= fh1; h++) for (let c = fc0; c <= fc1; c++) {
-          const p = h * cols + c, F = figure[breath > 0.42 + 0.16 * hash(c, 77) ? 1 : 0];
+          const p = h * cols + c, F = (turning(c, h) ? lifted : figure)[breath > 0.42 + 0.16 * hash(c, 77) ? 1 : 0];
           if (F[p]) paint[p] = F[p];
         }
         for (let r = Math.floor(fh0 / 2); r <= fh1 >> 1; r++) for (let c = fc0; c <= fc1; c++) {
           const i = r * cols + c, p = r * 2 * cols + c;
-          if (what[p] || what[p + cols] || figG[i] !== 32) { glyph[i] = figG[i]; ink[i] = figI[i]; bold[i] = figG[i] !== 32 && figI[i] >= SEPIA ? 1 : 0; }
+          if (turning(c, 2 * r) || turning(c, 2 * r + 1)) { // round his lifted head: strands wherever his hair is now, and the rest of him as it was
+            const W = liftedW[0], hair = strand(c, r, W), g = hair || (strand(c, r, what) ? 32 : figG[i]);
+            if (W[p] || W[p + cols] || g !== 32) { glyph[i] = g; ink[i] = hair ? STRANDS : figI[i]; bold[i] = 0; }
+          } else if (what[p] || what[p + cols] || figG[i] !== 32) { glyph[i] = figG[i]; ink[i] = figI[i]; bold[i] = 0; }
+        }
+        // His smile: no line, only the skin a shade darker along the corner of
+        // his mouth, turning up toward his cheek. It comes once he has looked
+        // up, and stays, fainter, once he has bowed his head again.
+        const smile = smooth(T.look + 0.5, T.look + 0.9, s) * (1 - 0.5 * smooth(T.settle + 0.3, T.settle + 0.7, s));
+        if (smile > 0) { // the half cells of his face whose middles lie within half a half cell of it
+          const shade = SKIN + Math.round(3 - 2 * smile), W = tilt ? liftedW[0] : what, near = (0.5 * SRC) / (PH * FIG * HEAD);
+          for (let h = bh0; h <= bh1; h++) for (let c = bc0; c <= bc1; c++) {
+            const p = h * cols + c;
+            if (W[p] !== FLESH || paint[p] <= shade) continue;
+            const [hx, hy] = turn(...toHead(toBody(X(c), Y(h))), -tilt);
+            if (Math.min(apart(hx, hy, SMILE[0], SMILE[1]), apart(hx, hy, SMILE[1], SMILE[2])) < near) paint[p] = shade;
+          }
         }
         // The wisps at the end of his hair: each a line of ink one half cell
         // thick, a little paler toward its tip, which stirs in the breeze, the
@@ -731,14 +795,9 @@ const PatientAngler = (() => {
             last = h;
           }
         }
-        // His face: his eyes lowered, then raised to the line, then lowered
-        // again; and the smile that comes, and stays.
-        const gaze = smooth(T.look, T.look + 0.45, s) * (1 - smooth(T.settle, T.settle + 0.6, s));
-        set(SEPIA, 1)(eyeC, eyeR, gaze > 0.5 ? RING : DASH);
-        if (s > T.look + 0.7) set(s > T.settle + 0.5 ? SEPIA + 1 : SEPIA, 0)(mouthC, mouthR, CLOSE); // fainter once his eyes are lowered again
 
         // The white flecks of paint, over everything but him; then the birds.
-        for (const p of specks) if (!figure[0][p]) paint[p] = tone(1);
+        for (const p of specks) if (!figure[0][p] && !(tilt && lifted[0][p])) paint[p] = tone(1);
         for (const b of flock) {
           const c = Math.floor(toC(b.x + b.pace * t)), r = Math.floor(toR(b.y + 0.004 * Math.sin(t * 1.3 + b.bob)));
           if (on(c, r)) set(tone(0.3), 0)(c, r, WINGS[Math.floor(t / (FLAP / 4) + b.phase * 4) & 3]);
