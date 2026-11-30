@@ -9,15 +9,14 @@
  * pink canopy fills the top of the frame from edge to edge, its gnarled trunk
  * rising from the bottom, a sword standing upright in the ground in front of
  * it with a cyan band glowing on its guard, and a rounded gravestone beside
- * the sword with a name carved along its top. Black fragments of rock hang in
- * the air as if the ground has just been struck. They drift outward in slow
- * motion; then time runs at its normal speed and they arc out and fall out of
- * the frame. The tree shudders once. A heavy shower of petals falls toward the
- * camera, thickest half way through, then thins. One last petal drifts down,
- * settles on the guard beside the cyan band, rests and slides off. Then one
- * last heavy fall of petals toward the camera carries the picture away to
- * show the page, the cyan band last. Five seconds (LENGTH, below). The camera
- * never moves, and nor do the sword and the gravestone.
+ * the sword with a name carved along its top. A few petals are already
+ * drifting down. The tree shudders once, as if from a blow, and a heavy
+ * shower of petals falls toward the camera, thickest half way through, then
+ * thins. One last petal drifts down, settles on the guard beside the cyan
+ * band, rests and slides off. Then one last heavy fall of petals toward the
+ * camera carries the picture away to show the page, the cyan band last. Five
+ * seconds (LENGTH, below). The camera never moves, and nor do the sword and
+ * the gravestone.
  *
  * The picture is laid out in the source image's 16:9 frame and drawn like a
  * cel: flat colours with sharp outlines of characters. What falls toward the
@@ -33,12 +32,10 @@ const GraveSword = (() => {
 
   // The story's timeline, in the seconds of the user's description.
   const T = {
-    slow: 1.25,  // the slow motion ends and the fragments fly (the description has 1.0: the first frame needs a moment to register)
     shock: 1.5,  // the tree shudders once from the shock...
     still: 3.0,  // ...and is still again
     shower: 3.0, // the canopy starts to shed
     peak: 5.0,   // the shower is at its thickest
-    clear: 3.5,  // no fragment is left in the air
     few: 8.0,    // only a few petals are still falling
     drop: 7.2,   // the one petal leaves the canopy (the description has 8.0: on screen its drift needs half a second to follow)
     touch: 8.3,  // it touches the guard beside the cyan band
@@ -52,16 +49,15 @@ const GraveSword = (() => {
   const LENGTH = 5, SPEED = T.end / LENGTH;
 
   // Colours, only the description's: pink blossom, grey-brown wood, grey stone
-  // and sky, black rock, grey steel, a red-brown hilt and one cyan accent.
+  // and sky, black rubble, grey steel, a red-brown hilt and one cyan accent.
   // `swatch` adds a run of colours and gives the index of the first.
   const INK = ['#000000'];
   const swatch = (...colours) => INK.push(...colours) - colours.length;
   const PINK = swatch('#94507f', '#b0629a', '#cb76ae', '#e28cc0', '#eea7cf', '#f6c2de', '#fbd9ea', '#fff0f7'); // blossom: deepest shade, bright pink, pale pink, nearly white
   const BARK = swatch('#1a1416', '#2a2124', '#3d3335', '#54494a', '#6f6263', '#8e8080'); // grey-brown wood, shadow to light
   const SKY = swatch('#7c8088', '#959aa1', '#adb1b7', '#c4c7cc', '#d9dbde'); // overcast cloud, dark to light
-  const STONE = swatch('#2b2b2f', '#3c3c41', '#505056', '#68686e', '#86868c'); // the gravestone and the rocks, dark to light
-  const ROCK = swatch('#0a090b', '#19181c', '#2c2b31'); // the black fragments: body, shaded face, lit face
-  const WHITE = swatch('#f6f6f8'); // glints among them
+  const STONE = swatch('#2b2b2f', '#3c3c41', '#505056', '#68686e', '#86868c'); // the gravestone and the rock beneath the sky, dark to light
+  const ROCK = swatch('#0a090b'); // black rubble on the ground, which only a tall screen sees
   const STEEL = swatch('#18191d', '#4a4f57', '#7b828c', '#a9b0b9', '#dde2e7'); // the blade: outline, then dark to bright
   const HILT = swatch('#2b1512', '#552821', '#7a392c', '#9c5140'); // red-brown wrapping, dark to light
   const GUARD = swatch('#121316', '#22252a', '#383c42');
@@ -117,11 +113,7 @@ const GraveSword = (() => {
   const RINGS = [0.297, 0.368]; // dark bands round the hilt
   const SWORD_Z = 1.25, STONE_Z = 1.6; // how far off the sword and the gravestone are, in the units petals fall in
   const PETAL_SIZE = 0.06; // how long a petal looks one unit off, in frame heights
-  // The biggest fragments, where the source image has them: [X, Y, radius].
-  const BOULDERS = [[-0.667, 0.117, 0.033], [0.272, 0.15, 0.042], [-0.478, 0.322, 0.033], [0.144, 0.572, 0.037],
-    [0.344, 0.683, 0.04], [0.067, 0.71, 0.033], [-0.2, 0.82, 0.042], [-0.522, 0.767, 0.025], [-0.6, 0.583, 0.021],
-    [-0.272, 0.35, 0.016], [-0.839, 0.7, 0.019], [-0.8, 0.735, 0.015], [0.155, 0.25, 0.016], [-0.167, 0.517, 0.015],
-    [-0.333, 0.94, 0.019], [-0.222, 0.97, 0.024], [0.85, 0.93, 0.014], [-0.41, 0.645, 0.015]];
+  const PETALS = 304; // how many leave the canopy for each frame height squared of screen, per second of story at an intensity of 1
 
   // Piecewise-linear interpolation through [x, y] pairs in order of x.
   const curve = (pts, x) => {
@@ -190,25 +182,21 @@ const GraveSword = (() => {
     }
   }
 
-  // The fragments' own clock: slow motion until T.slow, then normal speed.
-  const SLOWMO = 0.08, RAMP = [T.slow - 0.1, T.slow + 0.2];
-  const tau = (s) => {
-    const [a, b] = RAMP, k = clamp01((s - a) / (b - a));
-    const caught = s > b ? (b - a) / 2 + (s - b) : (b - a) * (k ** 3 - k ** 4 / 2); // the integral of the ramp up to speed
-    return SLOWMO * s + (1 - SLOWMO) * caught;
-  };
   // The shudder: how strongly the tree is shaking at story time s, and the phase of the shake.
   const shudder = (s) => { const k = clamp01((s - T.shock - 0.08) / (T.still - T.shock - 0.08)); return smooth(T.shock, T.shock + 0.08, s) * (1 - k) * (1 - k); };
   const shakeAt = (s) => 2 * Math.PI * 2.4 * (s - T.shock);
 
   // How fast petals leave the canopy at story time s, before it is scaled to
-  // a count of petals. Each takes a second or so to fall out of sight, so it
-  // peaks a little before T.peak for the air to be thickest then, and has
-  // nearly stopped a little before T.few.
+  // a count of petals. A few drift down from before the film begins, so that
+  // some are already in the air in the first frame, and a few more are shaken
+  // loose by the shudder. Then the shower: each takes a second or so to fall
+  // out of sight, so it peaks a little before T.peak for the air to be
+  // thickest then, and has nearly stopped a little before T.few.
+  const DRIFT = 0.04, PRE = 4; // the rate of the drift, and how long before the film it began
   const intensity = (s) => {
     const peak = T.peak - 0.6, few = T.few - 0.6, none = T.quiet - 0.5;
-    return s < 1.8 ? 0
-      : s < T.shower ? 0.08 * smooth(1.8, 2.4, s) // a few shaken loose by the shudder
+    return s < 1.8 ? DRIFT
+      : s < T.shower ? lerp(DRIFT, 0.08, smooth(1.8, 2.4, s)) // a few more shaken loose by the shudder
         : s < peak ? lerp(0.08, 1, smooth(T.shower, peak, s))
           : s < few ? lerp(1, 0.06, (s - peak) / (few - peak))
             : s < none ? (0.06 * (none - s)) / (none - few) : 0;
@@ -592,83 +580,6 @@ const GraveSword = (() => {
       }
     }
 
-    // The fragments of rock: jagged black shards in flat facets, those facing
-    // the light a little less black and edged in grey, flung out from where
-    // the ground was struck, at the foot of the sword below the frame. Slow at
-    // first, then on arcs out through the bottom and sides (never the top),
-    // all gone by T.clear. Most are in front of the sword and the gravestone.
-    const struck = [axis(1.08), 1.08], te = tau(T.clear - 0.1);
-    const rocks = [], glints = [];
-    function fling(x, y, r) {
-      const dx = x - struck[0], dy = y - struck[1], d = Math.hypot(dx, dy) || 1, speed = R(0.28, 0.6), g0 = R(0.9, 1.3);
-      const room = y - high - r - 0.03; // it may not rise out of the top of the screen
-      const vy = -Math.min((-dy / d) * speed * 0.8, room > 0 ? Math.sqrt(2 * g0 * room) : 0);
-      const g = Math.max(g0, (2 * (low + r * 2 + 0.03 - y - vy * te)) / (te * te)); // out through the bottom by T.clear, if not the sides
-      return { x, y, r, vx: (dx / d) * speed * 1.35 + R(-0.05, 0.05), vy, g };
-    }
-    const rock = (x, y, r, near) => { // a shard: a polygon of K corners round its middle, at uneven angles and distances
-      const K = 5 + Math.floor(rand() * 3), at = Array.from({ length: K }, (_, k) => ((k + R(-0.3, 0.3)) / K) * Math.PI * 2), far = at.map(() => R(0.5, 1));
-      rocks.push({
-        ...fling(x, y, r), rot: R(0, 6.28), spin: R(1.2, 3.5) * (rand() < 0.5 ? -1 : 1), tumble: R(1.5, 4), tp: R(0, 6.28),
-        grow: R(0, 0.25), front: near || rand() < 0.7, at, px: at.map((a, k) => Math.cos(a) * far[k]), py: at.map((a, k) => Math.sin(a) * far[k]),
-      });
-    };
-    for (const [x, y, r] of BOULDERS) rock(x, y, r, true); // as in the source image, all in front
-    const area = (right - left) * (Math.min(low, 1.05) - Math.max(high, -0.15));
-    for (let i = 0, n = Math.round(24 * area); i < n; i++) { // dozens more, smaller, thicker near the sword
-      const x = rand() < 0.5 ? R(left, right) : axis(0.8) + R(-0.5, 0.5), y = rand() < 0.6 ? R(Math.max(high, -0.1), Math.min(low, 1.02)) : R(0.45, Math.min(low, 1.02));
-      rock(x, y, 0.004 + 0.013 * rand() ** 2);
-    }
-    for (let i = 0, n = Math.round(9 * area); i < n; i++) {
-      const x = R(left, right), y = R(Math.max(high, 0.2), Math.min(low, 1.02));
-      glints.push({ ...fling(x, y, 0.005), glyph: [HIGH, DOT, STAR][i % 3] });
-    }
-    const lit = new Int8Array(8), facetX = new Float64Array(8), facetY = new Float64Array(8); // per facet, for the shard being drawn: its tone, and which way it faces
-    function drawRock(f, tt) {
-      const sc = 1 + f.grow * tt, rr = f.r * sc, cx = f.x + f.vx * tt, cy = f.y + f.vy * tt + 0.5 * f.g * tt * tt;
-      if (cy - rr > low || cx + rr < left || cx - rr > right) return;
-      const ang = f.rot + f.spin * tt, ca = Math.cos(ang), sa = Math.sin(ang), tum = 0.7 + 0.3 * Math.abs(Math.cos(f.tp + f.tumble * tt));
-      const hide = f.front ? 3 : 1, K = f.at.length;
-      for (let k = 0; k < K; k++) { // each facet, from the middle out to one edge, is flat: lit if that edge faces the light, up and to the left
-        const j = (k + 1) % K, nx = f.py[j] - f.py[k], ny = f.px[k] - f.px[j], n = Math.hypot(nx, ny) || 1, X = (nx * ca - ny * sa) / n, Y = (nx * sa + ny * ca) / n;
-        const toward = -0.6 * X - 0.8 * Y;
-        lit[k] = toward > 0.35 ? 2 : toward > -0.2 ? 1 : 0; facetX[k] = X; facetY[k] = Y;
-      }
-      const facet = (X, Y) => { // the facet (X, Y) is on, or -1 outside the shard
-        const dx = X - cx, dy = Y - cy, px = (dx * ca + dy * sa) / (tum * rr), py = (-dx * sa + dy * ca) / rr;
-        let phi = Math.atan2(py, px), k = K - 1;
-        if (phi < f.at[0]) phi += Math.PI * 2;
-        while (k > 0 && f.at[k] > phi) k--;
-        const j = (k + 1) % K;
-        return (f.px[j] - f.px[k]) * (py - f.py[k]) - (f.py[j] - f.py[k]) * (px - f.px[k]) >= 0 ? k : -1;
-      };
-      if (rr * u < 0.45) { // smaller than a cell: one mark
-        const c = Math.floor(colOf(cx)), r = Math.floor(rowOf(cy));
-        if (!inGrid(c, r) || front[r * 2 * cols + c] >= hide) return;
-        glyph[r * cols + c] = [CARET, HIGH, DOT, COMMA][Math.floor(ang * 2) & 3]; ink[r * cols + c] = ROCK; bold[r * cols + c] = 1;
-        return;
-      }
-      const la = Math.max(0, Math.floor(rowOf(cy - rr) * 2)), lb = Math.min(lines - 1, rowOf(cy + rr) * 2);
-      const ca0 = Math.max(0, Math.floor(colOf(cx - rr))), cb0 = Math.min(cols - 1, colOf(cx + rr));
-      for (let l = la; l <= lb; l++) {
-        for (let c = ca0; c <= cb0; c++) {
-          const i = l * cols + c, k = facet(Xs[c], Ys[l]);
-          if (k < 0 || front[i] >= hide) continue;
-          const edgeLit = lit[k] === 2 && facet(Xs[c] + facetX[k] * 0.6 / ku, Ys[l] + facetY[k] * 0.3 / u) < 0; // the lit edge itself catches the light
-          paint[i] = edgeLit ? STONE + 1 : ROCK + lit[k];
-        }
-      }
-      for (let r = Math.max(0, Math.floor(rowOf(cy - rr))); r <= Math.min(rows - 1, rowOf(cy + rr)); r++) {
-        const Y = (r + 0.5 - top) / u;
-        for (let c = ca0; c <= cb0; c++) {
-          const i = r * cols + c, k = facet(Xs[c], Y);
-          if (k < 0 || front[r * 2 * cols + c] >= hide) continue;
-          const rim = lit[k] === 2 && rr * u >= 1.2 && facet(Xs[c] + facetX[k] / ku, Y + facetY[k] / u) < 0; // a lit edge, outlined where the shard is big enough
-          glyph[i] = rim ? edge(facetX[k], facetY[k]) : 32; ink[i] = STONE + 2; bold[i] = 1;
-        }
-      }
-    }
-
     // Petals. Each leaves the canopy at t0 from (x0, y0) on the screen, z0
     // away, and falls toward the camera at v. Seen from below, a point falling
     // straight down moves out from the point overhead, (zx, zy), and grows as
@@ -676,12 +587,12 @@ const GraveSword = (() => {
     // and it looks PETAL_SIZE / z long.
     const zy = Math.min(ZENITH, high - 0.12), zx = axis(zy);
     const cdf = [0];
-    for (let s = 0; s < T.quiet; s += 0.01) cdf.push(cdf[cdf.length - 1] + intensity(s + 0.005) * 0.01);
+    for (let s = -PRE; s < T.quiet; s += 0.01) cdf.push(cdf[cdf.length - 1] + intensity(s + 0.005) * 0.01);
     const when = (p) => { // the moment by which a share p of all the shower's petals have let go
       const target = p * cdf[cdf.length - 1];
       let lo = 0, hi = cdf.length - 1;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cdf[mid] < target) lo = mid; else hi = mid; }
-      return (lo + (target - cdf[lo]) / (cdf[hi] - cdf[lo] || 1)) * 0.01;
+      return -PRE + (lo + (target - cdf[lo]) / (cdf[hi] - cdf[lo] || 1)) * 0.01;
     };
     // They leave the canopy anywhere from near the point overhead, out of
     // sight above the top of a wide screen, to its lower edge, and only those
@@ -692,7 +603,7 @@ const GraveSword = (() => {
     const CLEAR = T.drop - 0.2;
     const enters = (x, y) => { const m = Math.max(1, (high - zy) / (y - zy)), X = zx + (x - zx) * m; return X > left - 0.05 && X < right + 0.05; };
     const petals = [];
-    for (let i = 0, n = Math.round(750 * (right - left) * (low - high)); i < n; i++) {
+    for (let i = 0, n = Math.round(PETALS * (right - left) * (low - high) * cdf[cdf.length - 1]); i < n; i++) {
       const t0 = when((i + rand()) / n), z0 = R(1.5, 3.2), size = PETAL_SIZE / z0, v = R(0.8, 1.2);
       let x0, y0, end;
       for (;;) {
@@ -860,14 +771,6 @@ const GraveSword = (() => {
         const pulse = 0.5 + 0.5 * Math.sin((t * Math.PI * 2) / 2.2); // a slow, soft pulse on the screen's clock
         palette[GLOW] = `rgb(${Math.round(lerp(28, 40, pulse))},${Math.round(lerp(62, 92, pulse))},${Math.round(lerp(72, 104, pulse))})`;
         for (const i of halo) paint[i] = GLOW;
-        if (s < T.clear + 0.2) {
-          const tt = tau(s);
-          for (const f of rocks) drawRock(f, tt);
-          for (const g of glints) {
-            const c = Math.floor(colOf(g.x + g.vx * tt)), r = Math.floor(rowOf(g.y + g.vy * tt + 0.5 * g.g * tt * tt));
-            if (inGrid(c, r)) { glyph[r * cols + c] = g.glyph; ink[r * cols + c] = WHITE; bold[r * cols + c] = 1; }
-          }
-        }
         drawPetals(s);
         hero(s);
         if (s >= START - 0.2) handover(s); // the petals ahead of the front set out before it
@@ -877,9 +780,9 @@ const GraveSword = (() => {
   }
 
   // Play it on the stage. Resolves when it has finished. `seed` changes the
-  // canopy's clumps, the smaller fragments and the petals; `freezeAt` holds one
-  // moment (in seconds) on screen instead of playing. Reduced motion holds the
-  // first moment, the fragments hanging in the air.
+  // canopy's clumps and the petals; `freezeAt` holds one moment (in seconds)
+  // on screen instead of playing. Reduced motion holds the first moment: the
+  // tree, the sword and the gravestone, with a few petals drifting down.
   const film = { length: LENGTH, still: 0.1, grid: [150, 60], createScene };
   return { play: (options) => AsciiStage.play(film, options), createScene };
 })();
