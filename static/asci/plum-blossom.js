@@ -5,17 +5,23 @@
  *   <script src="plum-blossom.js"></script>
  *   <script>PlumBlossom.play().then(showThePage);</script>
  *
- * On a clear day in the mountains a plum tree grows and blooms on a patch of
- * land in a small lake. A breeze starts taking the blossoms, the wind rises
- * until petals fill the screen solid pink, and then they blow away to show
- * whatever page is underneath. The whole thing lasts five seconds (LENGTH,
- * below).
+ * A clear, sunny day in the mountains. On a small island of grass in a blue
+ * lake a plum tree grows from nothing: the trunk, then angular limbs, boughs
+ * and twigs, and clumps of pink blossom open along them. Behind the lake lie
+ * banks of forest, a range of blue-green mountains and a farther range with
+ * snow, under a sky with a few drifting clouds and the sun high on the left.
+ * The camera pushes slowly in all the while. A breeze comes up from the left,
+ * the crown sways and starts to shed, and petals stream off to the right; the
+ * wind rises, the clumps break up into petals, more petals pour in from the
+ * left, and a dense band of them sweeps across, drags the picture along with
+ * it and thins away to show the page. Five seconds (LENGTH, below).
  *
- * There are two views. The default is flat, like a drawing. With
- * PlumBlossom.play({ view: '3d' }) the same tree is grown in the round and
- * the camera circles it.
- *
- * The whole animation is a pure function of time: createScene().render(t)
+ * The scene is set out in frame heights: x across from the middle of a 16:9
+ * frame, y down from its top. The camera moves straight toward the foot of the
+ * tree, so the tree and its island grow about the point on the horizon above
+ * it faster than the far shore, the mountains and the sky. Every half cell is
+ * worked out as a colour, hazed by its distance, and dithered onto the
+ * palette. The whole film is a pure function of time: createScene().render(t)
  * fills a grid of characters and the colours behind them, and the stage
  * (ascii-stage.js) paints that grid on a canvas.
  */
@@ -25,59 +31,146 @@ const PlumBlossom = (() => {
 
   // The story's timeline, in seconds at the pace it was written.
   const T = {
-    grow: 4.6,    // the tree is fully grown
-    breeze: 5.3,  // wind arrives and blossoms start to let go
-    storm: 8.8,   // a wall of petals comes in from the left
-    pink: 11.2,   // every cell is solid pink
-    reveal: 11.9, // the pink starts blowing away
-    end: 13.2,
+    sprout: 0.35, // the trunk starts to grow
+    grow: 4.6,    // the tree is fully grown; its last blossom opens soon after
+    breeze: 5.4,  // a breeze from the left: the crown sways and starts to shed
+    gust: 7.6,    // the wind rises: the clumps break up and petals pour in from the left
+    hand: 9.6,    // a dense band of petals sweeps across and carries the picture away
+    end: 11.2,
   };
   // It is played faster than that. LENGTH is how many seconds the whole of it
   // takes on screen, and SPEED how many times faster than the story that is.
   const LENGTH = 5, SPEED = T.end / LENGTH;
 
-  // Colours. A cell holds indexes into INK: one for its glyph, one for each
-  // half of the cell behind it, and one for the pink that floods over it.
-  // `swatch` adds a run of colours and gives the index of the first.
-  const INK = ['#000000'];
-  const swatch = (...colours) => INK.push(...colours) - colours.length;
-  const BARK = swatch('#2a1c18', '#3b2821', '#4a322a', '#5a3d32', '#7d5946', '#a57a62'); // shadow to light
-  const SHADE = swatch('#5c1c3a', '#7a2149', '#972353'); // blossom in the shade. PINK follows it, so the two are one ramp of twelve
-  const PINK = swatch('#b3235c', '#c92d69', '#dc3f7a', '#e9588e', '#f271a1', '#f88bb3', '#fba3c4', '#fdbbd3', '#ffd2e2'); // blossom, deep to pale
-  const WHITE = swatch('#fff6fa');
-  const SKY = swatch('#3a86e0', '#4792e5', '#559de9', '#64a9ed', '#74b4f0', '#85bff3', '#97caf5', '#aad5f7', '#bddff9', '#d0e9fb'); // from overhead down to the horizon
-  const SUN = swatch('#fff9d6');
-  // the far mountains lit and in shade, their snow lit and in shade; then the nearer mountains the same
-  const ROCK = swatch('#a3bbe3', '#8ea8d8', '#f7faff', '#dbe6f6', '#7d99cc', '#6683bd', '#eef4fd', '#c9d8ef');
-  const HILL = swatch('#6fae8f', '#5b9a82'); // far hills, lit and in shade
-  const LEAF = swatch('#74c365', '#57ad58', '#3f964a', '#2c7d3d', '#1f6632'); // forest, from the sunlit tops of the farthest bank to the depths of the nearest
-  const TURF = swatch('#8fd65a', '#77c64e'); // meadow
-  const SAND = swatch('#e3d49a');
-  const LAKE = swatch('#7fdcec', '#63cde9', '#4bbde5', '#39abdf', '#2c98d6', '#2386cb', '#1c75bd'); // from the far bank to the near edge
-  const SHOAL = swatch('#9be8ee');
-  const GLASS = swatch('#5fc2a2', '#2f8a80', '#4f9fb0'); // the far bank mirrored in the lake: meadow, forest, hills
-  const ISLE = swatch('#86d45a', '#69bf4b', '#4a9a3f'); // the tree's patch of land: grass in the sun, grass, grass in shade
-  const GOLD = swatch('#ffe66b'), GLINT = swatch('#d2f3fa'); // wild flowers, and light on the water
-  // The pink that floods the screen in the storm, in 16 strengths (FLOOD + 1
-  // to FLOOD + 16): a deep pink laid ever more thickly over the scene, solid
-  // at 8, then paling to the final pink. Going by way of the deep pink keeps
-  // the flood from greying out.
-  const FLOOD = swatch(...Array.from({ length: 16 }, (_, i) => (i < 7 ? `rgba(150,34,88,${(i + 1) / 8})`
-    : `rgb(${[150, 34, 88].map((v, j) => Math.round(v + ([247, 141, 180][j] - v) * ((i - 7) / 8))).join(',')})`))) - 1;
+  // Ambient motion runs on screen time, so it stays gentle however fast the
+  // story is told.
+  const CLOUD = 0.014;  // frame heights a second the clouds drift right
+  const MIST = 0.03;    // and the haze at the foot of the mountains
+  const RIPPLE = 0.05;  // tree distances a second the ripples roll toward the camera
+  const FLUTTER = 3.3;  // radians a second of the crown's flutter in the wind
 
-  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, RING] = code('|/\\_-\'`,.o');
-  const CORE = code('@@*'), BODY = code('@**o'), STRAY = code('*o'), PETAL = code("',`."), WHOLE = code('*@*o');
-  const GRAIN = code(':!;');
-  const [WAVE, FIR, TUFT, STAR, COLON] = code('~^"*:');
+  // The frame: the horizon, the camera's height over the water (in frame
+  // heights at the tree, which is 1 tree distance off), the foot of the trunk,
+  // the far shore's distance, the sun [across, down, radius], and the part of
+  // the frame every screen keeps in view from side to side.
+  const HZ = 0.55, LE = 0.2, ROOT = [0.02, HZ + LE], SHORE = 4.2;
+  const SUN = [-0.58, 0.12, 0.034];
+  const KEEP = [-0.56, 0.62];
+  // The camera comes PUSH tree distances by the end, getting up to speed over
+  // EASE story seconds; the far shore, the mountains and the sky move as one
+  // layer DF off, so they grow much less than the tree.
+  const PUSH = 0.14, EASE = 1.5, DF = 4.5;
+  const dolly = (s) => (PUSH * (s - EASE * (1 - Math.exp(-s / EASE)))) / (T.end - EASE * (1 - Math.exp(-T.end / EASE)));
 
-  // How grown the tree is (0 to 1) at time t: a hesitant start, a slow finish.
-  const growth = (t) => { const x = clamp01(t / T.grow); return 0.45 * x + 0.55 * x * x * (3 - 2 * x); };
+  // Colours. Scenery is found by colour: a half cell's colour is worked out,
+  // dithered, and the nearest of these taken (see `nearest`). Each list of
+  // stops is also read smoothly (see `tint`), shadow to light.
+  const SKY_S = [[44, 108, 204], [78, 146, 224], [136, 188, 238], [194, 224, 248], [232, 244, 252]]; // overhead to the horizon
+  const SUN_S = [[236, 242, 244], [255, 246, 222], [255, 253, 240]];
+  const CLOUD_S = [[168, 188, 220], [212, 224, 242], [255, 255, 255]];
+  const FAR_S = [[98, 122, 176], [146, 166, 208], [188, 206, 232]];     // the far range, hazy blue
+  const SNOW_S = [[166, 184, 222], [214, 226, 244], [252, 253, 255]];
+  const NEAR_S = [[44, 74, 108], [78, 110, 136], [120, 150, 168], [166, 192, 212]]; // the nearer range, blue-green
+  const FOREST_S = [[14, 48, 38], [30, 80, 50], [58, 116, 60], [100, 152, 72], [146, 186, 94]];
+  const GRASS_S = [[50, 114, 46], [92, 158, 58], [140, 196, 80], [190, 222, 118]];
+  const SAND_S = [[150, 124, 86], [214, 192, 138], [244, 232, 190]];
+  const LAKE_S = [[12, 58, 108], [22, 92, 146], [44, 132, 182], [92, 176, 210], [156, 212, 232], [204, 236, 244]]; // deep near the camera to pale far off
+  const TEAL_S = [[16, 64, 70], [36, 102, 104], [76, 146, 148], [126, 186, 188]];  // the forest mirrored in the lake
+  const BARK_S = [[24, 15, 17], [50, 32, 29], [88, 60, 49], [136, 100, 80], [174, 138, 110]];
+  const BLOOM_S = [[96, 18, 54], [150, 28, 78], [198, 50, 106], [230, 92, 138], [244, 144, 180], [252, 196, 218], [255, 240, 246]];
+  const MAUVE_S = [[70, 70, 130], [140, 104, 156], [196, 148, 188]];  // the blossom mirrored in the lake
+  const HAZE = [200, 222, 240], GOLD = [255, 222, 92], WHITE = [255, 255, 255];
+  const INK = ['#000000'], RGB = [[0, 0, 0]];
+  const hex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const ramp = (n, stops) => { for (let i = 0; i < n; i++) { const c = tint(stops, n > 1 ? i / (n - 1) : 0, [0, 0, 0]); INK.push(hex(c)); RGB.push(c); } };
+  // The colour a share v (0 to 1) of the way through the stops, into out.
+  function tint(stops, v, out) {
+    const x = clamp01(v) * (stops.length - 1), j = Math.min(stops.length - 2, x | 0), f = x - j, a = stops[j], b = stops[j + 1];
+    out[0] = a[0] + (b[0] - a[0]) * f; out[1] = a[1] + (b[1] - a[1]) * f; out[2] = a[2] + (b[2] - a[2]) * f;
+    return out;
+  }
+  [[20, SKY_S], [6, SUN_S], [8, CLOUD_S], [12, FAR_S], [8, SNOW_S], [12, NEAR_S], [14, FOREST_S], [10, GRASS_S], [6, SAND_S],
+    [20, LAKE_S], [8, TEAL_S], [8, BARK_S], [20, BLOOM_S], [6, MAUVE_S], [1, [GOLD, GOLD]], [1, [WHITE, WHITE]]].forEach(([n, s]) => ramp(n, s));
+  const SCENERY = INK.length;
+  // The last band of petals, laid over the picture in FL strengths as it thins.
+  const FL = 12, FLOOD = INK.push(...Array.from({ length: FL }, (_, i) => `rgba(250,206,224,${((i + 1) / FL).toFixed(3)})`)) - FL - 1;
 
-  // Wind strength at time t: still air, then a gusting breeze, then a gale.
-  const wind = (t) =>
-    smooth(T.grow - 0.3, T.breeze + 1, t) *
-    (1 + 0.35 * Math.sin(t * 2.1 + 0.6) + 0.2 * Math.sin(t * 5.3 + 1.7)) *
-    (1 + 4 * smooth(T.storm - 1.5, T.pink - 0.5, t) ** 2);
+  // The nearest colour of the scenery to a colour given at five bits a
+  // channel, i = r << 10 | g << 5 | b (green counts most, as it does to the
+  // eye). Each is worked out the first time it is asked for and kept, so the
+  // film starts at once and only the colours it uses are ever searched for.
+  const LUT = new Uint8Array(32768), FLAT = Int16Array.from(RGB.slice(0, SCENERY).flat());
+  function nearest(i) {
+    const r = (i >> 10) * 8 + 4, g = ((i >> 5) & 31) * 8 + 4, b = (i & 31) * 8 + 4;
+    let best = 1, far = Infinity;
+    for (let k = 1; k < SCENERY; k++) {
+      const dr = r - FLAT[k * 3], dg = g - FLAT[k * 3 + 1], db = b - FLAT[k * 3 + 2], d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+      if (d < far) { far = d; best = k; }
+    }
+    return (LUT[i] = best);
+  }
+  const q5 = (v) => (v <= 0 ? 0 : v >= 255 ? 31 : v >> 3);
+  const colourOf = (r, g, b) => { const i = (q5(r) << 10) | (q5(g) << 5) | q5(b); return LUT[i] || nearest(i); }; // the palette's colour for r, g, b
+
+  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, CARET, STAR, RING, AT, QUOTE] = code("|/\\_-'`,.~^*o@\"");
+  const PETAL = code("',`."), WHOLE = code('*o*@'), GRAIN = code(':!;');
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  // Smooth noise read from a table that repeats every 32 units: a lookup
+  // instead of four hashes, for what is worked out in every half cell of
+  // every frame. Made once, the first time a scene is.
+  const TS = 256, TEX = new Float32Array(TS * TS);
+  let textured = false;
+  function texture() {
+    if (textured) return;
+    textured = true;
+    for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
+      const x = i / 8, y = j / 8, xi = Math.floor(x), yi = Math.floor(y), u = smooth(0, 1, x - xi), v = smooth(0, 1, y - yi), at = (m, n) => hash(m & 31, n & 31);
+      TEX[j * TS + i] = lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+    }
+  }
+  function soft(x, y) {
+    const u = x * 8, v = y * 8, xi = Math.floor(u), yi = Math.floor(v), fx = u - xi, fy = v - yi;
+    const x0 = xi & (TS - 1), x1 = (xi + 1) & (TS - 1), y0 = (yi & (TS - 1)) * TS, y1 = ((yi + 1) & (TS - 1)) * TS;
+    const a = TEX[y0 + x0], b = TEX[y0 + x1], c = TEX[y1 + x0];
+    return a + (b - a) * fx + (c - a + (a - b - c + TEX[y1 + x1]) * fx) * fy;
+  }
+  const crag = (x, y) => 1 - Math.abs(2 * noise(x, y) - 1); // 0 to 1, with sharp crests
+  const fbm = (x, y) => 0.5 * noise(x, y) + 0.3 * noise(x * 2.1 + 7, y * 2.1 + 3) + 0.2 * noise(x * 4.3 + 1, y * 4.3 + 9);
+
+  // What stands beyond the lake. Two ranges of peaks, each peak a cone
+  // [across, summit, steepness, how far down its snow reaches], set out from
+  // the middle of the frame outward, so that every screen sees the same
+  // peaks in the middle and a wider one more of them at the sides; then two
+  // banks of forest down to the far shore, as the height of their top at x.
+  function peaks(sd, gap, high, low, steep, snow) {
+    const list = [];
+    for (const way of [1, -1]) {
+      const r = mulberry32(sd + (way > 0 ? 0 : 101));
+      for (let x = way * gap[0] * r(); Math.abs(x) < 8; x += way * lerp(gap[0], gap[1], r())) {
+        const y = lerp(high, low, r() ** 0.7);
+        list.push([x, y, lerp(steep[0], steep[1], r()), snow * smooth(low, high, y) * lerp(0.7, 1.2, r())]);
+        if (r() < 0.5) { const side = r() < 0.5 ? -1 : 1, y2 = y + lerp(0.03, 0.08, r()); list.push([x + side * lerp(0.05, 0.11, r()), y2, lerp(steep[0], steep[1], r()), snow * smooth(low, high, y2)]); } // a lower shoulder beside it
+      }
+    }
+    return list;
+  }
+  const FAR_PEAKS = peaks(174, [0.16, 0.5], 0.1, 0.3, [0.55, 1.25], 0.1);
+  const NEAR_PEAKS = peaks(23, [0.12, 0.42], 0.29, 0.44, [0.36, 0.75], 0.045);
+  const backTop = (x) => 0.515 - 0.03 * noise(x * 3.1, 31.7) - 0.008 * crag(x * 55, 37.1);
+  const frontTop = (x) => 0.562 - 0.018 * noise(x * 4.3, 41.3) - 0.006 * crag(x * 70, 43.9);
+  const FOOT = HZ + LE / SHORE; // the far shore on screen
+
+  // How grown the tree is (0 to 1) at story time s: a hesitant start, a slow finish.
+  const growth = (s) => { const x = clamp01((s - T.sprout) / (T.grow - T.sprout)); return 0.45 * x + 0.55 * x * x * (3 - 2 * x); };
+  // Wind strength at story time s: a breath once the tree has grown, then a
+  // gusting breeze, then a gale.
+  const wind = (s) => 0.12 * smooth(T.grow - 1, T.grow, s) +
+    smooth(T.breeze - 0.3, T.breeze + 0.8, s) * (1 + 0.35 * Math.sin(s * 2.1 + 0.6) + 0.2 * Math.sin(s * 5.3 + 1.7)) * (1 + 3 * smooth(T.gust - 0.8, T.hand, s) ** 2);
+  // How far the wind has carried a loose petal by story time s, in frame
+  // heights, tabulated every 1/60 s.
+  const CARRIED = new Float32Array(Math.ceil(T.end * 60) + 2);
+  for (let i = 1; i < CARRIED.length; i++) CARRIED[i] = CARRIED[i - 1] + (wind(i / 60) * 0.13) / 60;
+  const carried = (s) => { const k = Math.max(0, Math.min(CARRIED.length - 2, s * 60)), i = k | 0; return lerp(CARRIED[i], CARRIED[i + 1], k - i); };
 
   // The trunk and limbs are drawn by hand: each is a zigzag of straight runs,
   // given as [heading in degrees (90 is straight up), length], in units where
@@ -92,204 +185,265 @@ const PlumBlossom = (() => {
     [3, 0.1, 0.034, [48, 0.12], [28, 0.13], [52, 0.12], [30, 0.12], [54, 0.1]],
     [-1, 0.62, 0.042, [36, 0.12], [18, 0.13], [44, 0.12], [20, 0.13], [42, 0.11], [22, 0.1]],
   ];
-  // The crown everything grows inside: an ellipse [centre x, centre y, radius x, radius y],
-  // and in the 3D view an ellipsoid with the last number as its radius in depth.
-  const CROWN = [0.06, 0.52, 0.76, 0.56, 0.7];
+  // The ellipse everything grows inside: [centre x, centre y, radius x, radius y], in tree units.
+  const CROWN = [0.06, 0.52, 0.76, 0.56];
+  const S = 0.6; // frame heights to a tree unit
 
-  // The 3D view grows the same tree in the round. Its limbs are the hand-drawn
-  // ones, each swung about the trunk: [limb, degrees it is swung (0 would leave
-  // it flat on the page), how far up the trunk if not where it was drawn]. A
-  // drawing has no limbs toward or away from the viewer, so two are used twice.
-  const ROUND = [[0, -25], [1, 70], [2, 90], [3, -60], [4, 50], [5, -15], [5, 195, 0.5], [0, -85, 0.85]];
-  // The camera circles the tree, level with the middle of the crown, and the
-  // wind blows across the picture and slightly toward the camera.
-  const SPIN = 0.16; // how fast the camera goes round, in radians a second
-  const AWAY = 3.2;  // how far off it stands, in tree heights
-  const DRAW = 0.35; // how far the wind is turned toward it, in radians
-
-  // What stands beyond the lake, farthest first: two ranges of mountains, far
-  // hills, and three banks of forest, one behind the other. Each is a skyline:
-  // [how far off it is, given as the focal length it is seen at in tree sizes
-  // (the farther, the faster it slides past as the camera turns), its lowest
-  // and highest points, crests to the radian, craggy or rolling, the height
-  // its snow starts at, seed]. Heights above the horizon are parts of the sky.
-  // Negative ones are below it, as parts of the way down to the far shore.
-  const SKYLINE = [
-    [3.2, 0.25, 0.85, 3.1, 1, 0.5, 11],
-    [2.95, 0.12, 0.5, 4.3, 1, 0.36, 23],
-    [2.6, 0.05, 0.2, 5.5, 0, 9, 37],
-    [2.2, 0.02, 0.1, 7, 0, 9, 53],
-    [2.0, -0.38, -0.08, 8, 0, 9, 71],
-    [1.85, -0.8, -0.48, 9, 0, 9, 89],
-  ];
-  // A skyline's height, 0 to 1, at x: rolling, or with sharp crests on it.
-  const skyline = (x, y, craggy) => {
-    const roll = noise(x, y) * 0.65 + noise(x * 2.7, y + 5) * 0.35;
-    if (!craggy) return roll;
-    const fold = 1 - Math.abs(2 * noise(x * 2.3, y + 9) - 1), fine = 1 - Math.abs(2 * noise(x * 6.1, y + 13) - 1);
-    return clamp01(roll * 0.4 + fold ** 1.5 * 0.45 + fine * 0.15);
-  };
-
-  // Turn the vector v by the rotation r, whose direction is the axis and whose length is the angle.
-  const turned = (vx, vy, vz, rx, ry, rz, out) => {
-    const q = rx * rx + ry * ry + rz * rz, a = Math.sqrt(q), c = Math.cos(a);
-    const s = a > 1e-6 ? Math.sin(a) / a : 1, m = a > 1e-6 ? (1 - c) / q : 0.5, d = (rx * vx + ry * vy + rz * vz) * m;
-    out[0] = vx * c + (ry * vz - rz * vy) * s + rx * d;
-    out[1] = vy * c + (rz * vx - rx * vz) * s + ry * d;
-    out[2] = vz * c + (rx * vy - ry * vx) * s + rz * d;
-  };
-
-  // Build the tree at rest, in screen units: rows, y down, root at (rootX, ground),
-  // S rows to the unit, with the hand-drawn wood stretched upward by `tall`.
-  // Every run of wood has a heading in its own upright plane. On the flat tree
-  // that plane is the page. Given `swing` (a second random source) the planes
-  // are turned about the vertical, each by its own yaw, and the tree has depth:
-  // z, toward the viewer. Returns the branches (parents first) and every blossom.
-  function buildTree(rand, S, tall, aspect, rootX, ground, swing) {
+  // Build the tree at rest, in frame heights, y down, root at ROOT. Returns
+  // the branches (parents first) and the clumps of blossom on them.
+  function buildTree(rand, rMin) {
     const R = (a, b) => a + (b - a) * rand();
     const pick = (list) => list[(rand() * list.length) | 0];
     const DEG = Math.PI / 180, UP = -90 * DEG;
-    const yaw = (mid, play) => (swing ? (mid + (2 * swing() - 1) * play) * DEG : 0); // within `play` degrees of `mid`
     const TAPER = [0.62, 0.3, 0.5, 0.7]; // tip width over base width: trunk, limb, bough, twig
-    const tree = [], blooms = [];
-    const inCrown = (x, y, z) => {
-      const nx = (x - rootX) / S, ny = (ground - y) / (S * tall), nz = z / S;
-      return ny > 0.2 && ((nx - CROWN[0]) / CROWN[2]) ** 2 + ((ny - CROWN[1]) / CROWN[3]) ** 2 + (nz / CROWN[4]) ** 2 < 1;
+    const tree = [], clumps = [];
+    const inCrown = (x, y) => {
+      const nx = (x - ROOT[0]) / S, ny = (ROOT[1] - y) / S;
+      return ny > 0.2 && ((nx - CROWN[0]) / CROWN[2]) ** 2 + ((ny - CROWN[1]) / CROWN[3]) ** 2 < 1;
     };
     const skyward = (a, k) => a + Math.atan2(Math.sin(UP - a), Math.cos(UP - a)) * k;
-    const shade = (tone) => PINK + Math.max(0, Math.min(7, Math.round(tone + R(-1, 1)))); // the palest pink is kept for the flash of a blossom opening
-
-    // A puff of blossom at a branch tip: full flowers at the heart, looser
-    // toward the rim, lit from the upper left. Every cell is one blossom.
-    function puff(id, radius) {
+    // A clump of blossom on branch id, s along it, (ox, oy) off the wood.
+    const clump = (id, s, ox, oy, r) => clumps.push({
+      b: id, s, ox, oy, r: Math.max(rMin, r), tone: R(-1, 1), wait: R(0.15, 0.6),
+      lumps: Float32Array.from({ length: 9 }, () => R(-1, 1)),
+    });
+    // Clumps at a branch tip, sitting just past it; a bough's tip gets one or two more beside it.
+    function tip(id, r, more) {
       const b = tree[id], a = b.ang[b.ang.length - 1];
-      const rx = radius * aspect * 0.85, ry = radius, tone = R(3, 5), wait = R(0.15, 0.6);
-      const cx = Math.round(Math.cos(a) * rx * 0.5), cy = Math.round(Math.sin(a) * ry * 0.5); // sits just past the tip
-      for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++) {
-        for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
-          const e = Math.hypot(dx / rx, dy / ry) + R(-0.12, 0.12), rim = e >= 0.85 && dy !== 0;
-          if (e > 1.12 || (rim && (Math.abs(dx) < rx * 0.45 || rand() < 0.3))) continue; // the rim is only its corners
-          blooms.push({
-            b: id, s: b.total, dx: cx + dx, dy: cy + dy, e, body: !rim, wait: wait + Math.max(0, e) * 0.35,
-            glyph: e < 0.5 ? pick(CORE) : !rim ? pick(BODY) : dy < 0 ? DOT : dx < 0 ? TICK : HIGH,
-            ink: shade(tone - (dx / rx + dy / ry) * 1.6),
-          });
-        }
-      }
+      clump(id, b.total, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r);
+      for (let i = 0; i < more; i++) { const a2 = a + R(-2, 2); clump(id, b.total * R(0.75, 0.95), Math.cos(a2) * r * 0.9, Math.sin(a2) * r * 0.7, r * R(0.6, 0.8)); }
     }
-
-    // Single blossoms sitting on the bare wood of a bough.
+    // Small clumps sitting on the bare wood of a bough.
     function stray(id) {
       const b = tree[id];
-      for (let s = b.total * 0.2; s < b.total * 0.85; s += S * 0.012) {
-        if (rand() > 0.22) continue;
-        blooms.push({ b: id, s, dx: pick([-1, 0, 1]), dy: pick([-1, 0]), e: 1, wait: R(0.3, 0.9), glyph: pick(STRAY), ink: shade(R(3, 5.5)) });
-      }
+      for (let s = b.total * 0.2; s < b.total * 0.85; s += S * 0.03) if (rand() < 0.35) clump(id, s, R(-0.4, 0.4) * S * 0.03, R(-0.6, 0.1) * S * 0.03, S * R(0.022, 0.032));
     }
 
-    // Add a branch from (x, y, z) along `runs` of [heading, length, yaw], then whatever grows from it.
-    function add(parent, at, x, y, z, runs, width, depth) {
-      const b = { parent, at, x, y, z, depth, ang: [], yaw: [], len: [], cum: [0], w0: width, w1: width * TAPER[depth], phase: R(0, 6.28) };
-      const pts = [[x, y, z]];
-      for (const [a, l, w] of runs) {
-        b.ang.push(a); b.yaw.push(w); b.len.push(l); b.cum.push(b.cum[b.cum.length - 1] + l);
-        const flat = Math.cos(a) * l;
-        pts.push([(x += flat * Math.cos(w)), (y += Math.sin(a) * l), (z += flat * Math.sin(w))]);
+    // Add a branch from (x, y) along `runs` of [heading, length], then whatever grows from it.
+    function add(parent, at, x, y, runs, width, depth) {
+      const b = { parent, at, x, y, depth, ang: [], len: [], cum: [0], w0: width, w1: width * TAPER[depth], phase: R(0, 6.28) };
+      const pts = [[x, y]];
+      for (const [a, l] of runs) {
+        b.ang.push(a); b.len.push(l); b.cum.push(b.cum[b.cum.length - 1] + l);
+        pts.push([(x += Math.cos(a) * l), (y += Math.sin(a) * l)]);
       }
       const n = runs.length, id = tree.push(b) - 1;
       b.total = b.cum[n];
       b.mean = Math.atan2(y - b.y, x - b.x);
-      b.reach = [x - b.x, y - b.y, z - b.z]; // from base to tip
       b.px = new Float32Array(n + 1);
       b.py = new Float32Array(n + 1);
-      b.near = new Float32Array(n + 1); // how near the camera each joint is, and how large that makes it:
-      b.size = new Float32Array(n + 1).fill(1); // on the flat tree, no nearer and no larger
-      if (depth === 3) puff(id, Math.max(1.25, S * R(0.03, 0.042))); // any smaller and a puff is one row: a word, not a flower
-      if (depth === 2) { puff(id, Math.max(1.5, S * R(0.038, 0.055))); stray(id); }
+      if (depth === 3) tip(id, S * R(0.045, 0.062), rand() < 0.4 ? 1 : 0);
+      if (depth === 2) { tip(id, S * R(0.055, 0.075), 1 + (rand() < 0.5 ? 1 : 0)); stray(id); }
       if (depth === 0 || depth === 3) return id;
       for (let i = 0; i < n; i++) {
-        const [x0, y0, z0] = pts[i], [x1, y1, z1] = pts[i + 1];
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
         if (depth === 1 && rand() < 0.65) { // a shoot straight up from the middle of a limb's run
           const k = R(0.3, 0.7);
-          sprout(id, b.cum[i] + b.len[i] * k, lerp(x0, x1, k), lerp(y0, y1, k), lerp(z0, z1, k),
-            UP + R(-25, 25) * DEG, S * R(0.05, 0.1), 0, 3, yaw(0, 180));
+          sprout(id, b.cum[i] + b.len[i] * k, lerp(x0, x1, k), lerp(y0, y1, k), UP + R(-25, 25) * DEG, S * R(0.05, 0.1), 0, 3);
         }
         const w = lerp(b.w0, b.w1, b.cum[i + 1] / b.total) * 0.65;
         if (i < n - 1) { // an elbow: the side branch carries on the way this one was heading
           const turn = Math.sin(b.ang[i + 1] - b.ang[i]);
-          sprout(id, b.cum[i + 1], x1, y1, z1, b.ang[i] - Math.sign(turn) * R(20, 45) * DEG,
-            S * (depth === 1 ? R(0.12, 0.2) : R(0.05, 0.09)), w, depth + 1, b.yaw[i] + yaw(0, 70));
+          sprout(id, b.cum[i + 1], x1, y1, b.ang[i] - Math.sign(turn) * R(20, 45) * DEG, S * (depth === 1 ? R(0.12, 0.2) : R(0.05, 0.09)), w, depth + 1);
         } else if (depth === 1) { // a limb's tip forks into two boughs
-          for (const sign of [-1, 1]) {
-            sprout(id, b.total, x1, y1, z1, b.ang[i] + sign * R(18, 40) * DEG, S * R(0.1, 0.16), w, 2, b.yaw[i] - sign * yaw(35, 20));
-          }
+          for (const sign of [-1, 1]) sprout(id, b.total, x1, y1, b.ang[i] + sign * R(18, 40) * DEG, S * R(0.1, 0.16), w, 2);
         }
       }
       return id;
     }
 
-    // Grow a zigzag from (x, y, z) and add it, cut short at the edge of the crown.
-    function sprout(parent, at, x0, y0, z0, heading, length, width, depth, w) {
+    // Grow a zigzag from (x, y) and add it, cut short at the edge of the crown.
+    function sprout(parent, at, x0, y0, heading, length, width, depth) {
       const n = depth === 2 ? pick([2, 2, 3]) : 1, runs = [];
-      let x = x0, y = y0, z = z0, a = heading, side = pick([-1, 1]);
+      let x = x0, y = y0, a = heading, side = pick([-1, 1]);
       for (let i = 0; i < n; i++, side = -side) {
         a = skyward(a + (i ? side * 28 * DEG * R(0.6, 1.3) : 0), depth === 2 ? 0.2 : 0.35);
-        if (i) w += yaw(0, 25);
         let l = (length / n) * R(0.8, 1.2);
-        const inside = () => inCrown(x + Math.cos(a) * l * Math.cos(w), y + Math.sin(a) * l, z + Math.cos(a) * l * Math.sin(w));
-        if (!inside()) l *= 0.5;
-        if (!inside()) break;
-        runs.push([a, l, w]);
-        x += Math.cos(a) * l * Math.cos(w);
+        if (!inCrown(x + Math.cos(a) * l, y + Math.sin(a) * l)) l *= 0.5;
+        if (!inCrown(x + Math.cos(a) * l, y + Math.sin(a) * l)) break;
+        runs.push([a, l]);
+        x += Math.cos(a) * l;
         y += Math.sin(a) * l;
-        z += Math.cos(a) * l * Math.sin(w);
       }
-      if (runs.length) add(parent, at, x0, y0, z0, runs, width, depth);
+      if (runs.length) add(parent, at, x0, y0, runs, width, depth);
     }
 
-    const scaled = (runs, mid, play) => runs.map(([a, l]) => {
-      const dx = Math.cos(a * DEG) * l * S, dy = -Math.sin(a * DEG) * l * S * tall;
-      return [Math.atan2(dy, dx), Math.hypot(dx, dy), yaw(mid, play)];
-    });
+    const scaled = (runs) => runs.map(([a, l]) => [Math.atan2(-Math.sin(a * DEG), Math.cos(a * DEG)), l * S]);
     const limbs = [];
-    add(-1, 0, rootX, ground, 0, scaled(TRUNK, 0, 180), 0.11 * S, 0);
-    for (const [j, turn, leaves] of swing ? ROUND : LIMBS.map((_, j) => [j, 0])) {
-      const [from, where, width, ...runs] = LIMBS[j];
-      const id = from < 0 ? 0 : limbs[from], parent = tree[id], at = parent.total * (leaves ?? where);
-      let x = parent.x, y = parent.y, z = parent.z;
+    add(-1, 0, ROOT[0], ROOT[1], scaled(TRUNK), 0.11 * S, 0);
+    for (const [from, where, width, ...runs] of LIMBS) {
+      const id = from < 0 ? 0 : limbs[from], parent = tree[id], at = parent.total * where;
+      let x = parent.x, y = parent.y;
       for (let i = 0; i < parent.len.length; i++) { // walk along the parent to where this limb leaves it
-        const l = Math.max(0, Math.min(parent.len[i], at - parent.cum[i])), flat = Math.cos(parent.ang[i]) * l;
-        x += flat * Math.cos(parent.yaw[i]);
+        const l = Math.max(0, Math.min(parent.len[i], at - parent.cum[i]));
+        x += Math.cos(parent.ang[i]) * l;
         y += Math.sin(parent.ang[i]) * l;
-        z += flat * Math.sin(parent.yaw[i]);
       }
-      limbs.push(add(id, at, x, y, z, scaled(runs, turn, 18), width * S, 1));
+      limbs.push(add(id, at, x, y, scaled(runs), width * S, 1));
     }
-    blooms.sort((p, q) => q.e - p.e); // drawn rim first, so where puffs overlap the hearts stay whole
-    return { tree, blooms };
+    return { tree, clumps };
   }
 
-  function createScene({ cols, rows, aspect = 2, seed = 13, view }) {
-    const round = /^3d$/i.test(view);
-    const rand = mulberry32(seed);
-    const R = (a, b) => a + (b - a) * rand();
-    const glyph = new Uint8Array(cols * rows), ink = new Uint8Array(cols * rows), wash = new Uint8Array(cols * rows);
-    const bold = new Uint8Array(cols * rows); // wood is set in bold, and so is the heart of each puff
-    const rank = new Float32Array(cols * rows); // what holds each cell: the thicker wood wins and, in 3D, whatever is nearer
-    const paint = new Uint8Array(cols * rows * 2); // the colour behind each half cell, top halves on the even lines
-    const deep = new Float32Array(cols * rows); // 3D: how near the thing that fills each cell is
-    const mark = new Uint8Array(cols * rows), tint = new Uint8Array(cols * rows); // the scene's own glyphs and their colours, for cells the tree leaves empty
-    const kind = new Uint8Array(rows * 2), tops = new Float32Array(SKYLINE.length), here = new Int32Array(SKYLINE.length); // one column of the scene: what is in each half row, and how high each skyline stands there
-    // Size the tree to the screen. World units are rows: one is `aspect` columns wide.
-    // The crown takes three quarters of the width; on a tall screen the limbs
-    // reach higher to use the room, and the whole scene sits in the middle.
-    const lap = round ? 0.15 : 0.1; // room below the root for the front of its patch of land and the water before it
-    const room = (rows - 3.5) / (CROWN[1] + CROWN[3] + lap);
-    const S = Math.min(room, ((cols / aspect) * 0.74) / (2 * CROWN[2])), tall = Math.min(1.7, room / S);
-    const ground = Math.min(rows - 2, Math.round((rows + (CROWN[1] + CROWN[3] - lap) * S * tall) / 2) + 1);
-    const rootX = (cols / aspect) * 0.47 - CROWN[0] * S;
-    const { tree, blooms } = buildTree(rand, S, tall, aspect, rootX, ground, round ? mulberry32(seed + 0x3d) : null);
+  function createScene({ cols, rows, aspect = 2, seed = 13 }) {
+    const rand = mulberry32(seed), R = (a, b) => a + (b - a) * rand();
+    const H2 = rows * 2, N = cols * H2, cells = cols * rows;
+    texture();
+    const glyph = new Uint8Array(cells), ink = new Uint8Array(cells), bold = new Uint8Array(cells), paint = new Uint8Array(N), wash = new Uint8Array(cells);
+    const RC = new Float32Array(N), GC = new Float32Array(N), BC = new Float32Array(N); // the colour of every half cell this frame
+    const C = [0, 0, 0], D = [0, 0, 0]; // scratch colours
+    const inkOf = (c) => colourOf(c[0], c[1], c[2]);
+    const shade = (c, k) => { c[0] *= k; c[1] *= k; c[2] *= k; return c; };
+    const blend = (c, d, w) => { c[0] += (d[0] - c[0]) * w; c[1] += (d[1] - c[1]) * w; c[2] += (d[2] - c[2]) * w; return c; };
 
+    // Fit the frame to the screen: FW columns and FH half rows to a frame
+    // height. A wider screen sees more of the world to the sides; a narrower
+    // one keeps KEEP across its width and sees more sky and water.
+    const sq = aspect / 2, A = cols / (H2 * sq), keep = KEEP[1] - KEEP[0], fits = A >= keep;
+    const FW = fits ? H2 * sq : cols / keep, FH = FW / sq;
+    const mid = fits ? Math.min(Math.max(0, KEEP[1] - A / 2), KEEP[0] + A / 2) : (KEEP[0] + KEEP[1]) / 2;
+    const top = fits ? 0 : (H2 / FH - 1) * 0.45; // frame heights of sky above the frame
+    const Xc = Float32Array.from({ length: cols }, (_, c) => mid + (c + 0.5 - cols / 2) / FW);
+    const Yh = Float32Array.from({ length: H2 }, (_, h) => (h + 0.5) / FH - top);
+    const colOf = (x) => cols / 2 + (x - mid) * FW, rowOf = (y) => (y + top) * FH; // a column, a half row
+    const dither = Float32Array.from({ length: N }, (_, p) => (BAYER[((((p / cols) | 0) & 3) << 2) | (p % cols & 3)] + 0.5) / 16 - 0.5);
+    const sun = [Math.max(SUN[0], Xc[0] + 0.12), SUN[1], SUN[2]]; // on a narrow screen the sun comes in from the edge
+    const put = (c, r, g, colour, heavy = 0) => { if (c >= 0 && c < cols && r >= 0 && r < rows) { const i = r * cols + c; glyph[i] = g; ink[i] = colour; bold[i] = heavy; } };
+
+    // A line too thin to fill cells, drawn in slashes, bars and dashes chosen
+    // by where it crosses each cell. Columns and rows; set(c, r, glyph) sets each.
+    function line(c0, r0, c1, r1, set) {
+      const dc = c1 - c0, dr = r1 - r0, wide = Math.abs(dc), high = Math.abs(dr), rising = dc * dr < 0;
+      if (wide <= high * 1.3) { // steep: one glyph per row
+        const lo = Math.min(r0, r1), hi = Math.max(r0, r1);
+        for (let r = Math.max(-1, Math.floor(lo)); r < Math.min(hi, rows + 1); r++) {
+          const ya = Math.max(lo, r), yb = Math.min(hi, r + 1), part = yb - ya;
+          if (part < 0.25) continue;
+          const ca = c0 + (dc * (ya - r0)) / dr, cb = c0 + (dc * (yb - r0)) / dr;
+          const stub = part < 0.6 ? ((ya + yb) / 2 - r > 0.5 ? (rising ? COMMA : DOT) : HIGH) : 0;
+          set(Math.floor((ca + cb) / 2), r, stub || (Math.floor(ca) === Math.floor(cb) ? BAR : rising ? SLASH : BACK));
+        }
+        return;
+      }
+      const lo = Math.min(c0, c1), hi = Math.max(c0, c1), slope = high / wide; // shallow: one glyph per column
+      for (let c = Math.max(-1, Math.floor(lo)); c < Math.min(hi, cols + 1); c++) {
+        const xa = Math.max(lo, c), xb = Math.min(hi, c + 1);
+        if (xb - xa < 0.35) continue;
+        const y = r0 + (dr * ((xa + xb) / 2 - c0)) / dc, r = Math.floor(y), f = y - r;
+        if (slope > 0.6) set(c, r, rising ? SLASH : BACK);
+        else if (slope > 0.2) set(c, r, f < 0.36 ? (rising ? HIGH : TICK) : f > 0.64 ? (rising ? COMMA : DOT) : DASH);
+        else if (f < 0.3) set(c, r - 1, LOW);
+        else set(c, r, f > 0.7 ? LOW : DASH);
+      }
+    }
+
+    // ---------- the far layer, worked out once as it stands before the camera moves ----------
+    // The sky, the sun, the two ranges, the banks of forest and the meadow at
+    // the far shore: a colour for every half cell, what it is, and the
+    // scene's own glyphs on it. Below the far shore it is lake.
+    const SKY = 0, PEAK = 1, SNOWK = 2, HILL = 3, WOOD = 4, MEAD = 5, LAKE = 6;
+    const fR = new Float32Array(N), fG = new Float32Array(N), fB = new Float32Array(N), fKind = new Uint8Array(N).fill(LAKE);
+    const fGlyph = new Uint8Array(cells), fInk = new Uint8Array(cells);
+    const skyAt = (x, y, out) => { // the sky's colour at (x, y): deep overhead, pale at the horizon, warm white round the sun
+      const up = clamp01((HZ - y) / (HZ + 0.15));
+      tint(SKY_S, 1 - up ** 0.75, out);
+      const d = Math.hypot(x - sun[0], y - sun[1]);
+      const glow = 0.75 * Math.exp(-(d - sun[2]) / 0.05) + 0.22 * Math.exp(-d / 0.3);
+      if (d < sun[2]) return tint(SUN_S, 1, out);
+      return blend(out, tint(SUN_S, 0.6, D), Math.min(0.92, glow));
+    };
+    // Each range's skyline, and which peak stands highest, in every column.
+    const skyline = (list, sd) => {
+      const top = new Float32Array(cols).fill(9), who = new Int32Array(cols);
+      for (let c = 0; c < cols; c++) {
+        const x = Xc[c];
+        list.forEach(([px, py, k], i) => {
+          const y = py + k * Math.abs(x - px) * (1 + 0.3 * (noise(x * 9, i * 3.7 + sd) - 0.5));
+          if (y < top[c]) { top[c] = y; who[c] = i; }
+        });
+        top[c] += 0.008 * (crag(x * 40, sd) - 0.5);
+      }
+      return [top, who];
+    };
+    const [topF, whoF] = skyline(FAR_PEAKS, 174), [topN, whoN] = skyline(NEAR_PEAKS, 23);
+    const topB = Float32Array.from(Xc, backTop), topM = Float32Array.from(Xc, frontTop);
+    // A point on a peak's face: its light (lit on the left of the ridge that
+    // runs down from the summit, in shade on the right, with gullies fanning
+    // out from the summit) and whether snow lies there.
+    let snowy = false;
+    const face = ([px, py, k, snow], i, x, y) => {
+      const d = Math.max(0.004, y - py), side = (x - px) / (k * d) - 0.5 * (noise(y * 7, i * 5.3) - 0.5);
+      const gully = crag(side * 3.2 + 0.7 * noise(y * 9, i * 2.9), i * 1.7);
+      snowy = d < snow * (0.45 + 0.9 * gully) * (0.8 + 0.4 * noise(x * 30, y * 30));
+      return clamp01((side < 0 ? 0.72 : 0.3) + 0.24 * (gully - 0.5) + 0.06 * (noise(x * 70, y * 40) - 0.5));
+    };
+    for (let h = 0; h < H2; h++) for (let c = 0; c < cols; c++) {
+      const x = Xc[c], y = Yh[h], p = h * cols + c;
+      if (y >= FOOT) break;
+      let kind = SKY;
+      const meadow = FOOT - 0.012 - 0.006 * noise(x * 30, 5);
+      if (y > meadow) { kind = MEAD; tint(GRASS_S, 0.62 + 0.25 * noise(x * 40, y * 30), C); } // the meadow at the water's edge
+      else if (y > topM[c]) { // the front bank of forest, sunlit along its top
+        kind = WOOD;
+        const trees = 0.6 * noise(x * 80, y * 110) + 0.4 * noise(x * 210, y * 260), d = y - topM[c];
+        tint(FOREST_S, 0.18 + 0.42 * trees + 0.35 * smooth(0.012, 0, d) - 0.12 * smooth(0, 0.04, d), C);
+        blend(C, HAZE, 0.1);
+      } else if (y > topB[c]) { // the back bank, hazier
+        kind = HILL;
+        const trees = 0.6 * noise(x * 70 + 9, y * 100) + 0.4 * noise(x * 180, y * 220 + 3), d = y - topB[c];
+        tint(FOREST_S, 0.3 + 0.36 * trees + 0.3 * smooth(0.01, 0, d), C);
+        blend(C, HAZE, 0.3);
+      } else if (y > topN[c]) { // the nearer range, blue-green, snow on its highest tops
+        const q = NEAR_PEAKS[whoN[c]], L = face(q, whoN[c], x, y);
+        kind = snowy ? SNOWK : PEAK;
+        if (snowy) tint(SNOW_S, 0.15 + 0.85 * L, C); else tint(NEAR_S, 0.08 + 0.7 * L, C);
+        blend(C, HAZE, 0.1 + 0.55 * smooth(q[1] + 0.02, 0.54, y));
+      } else if (y > topF[c]) { // the far range, hazy blue, with snow down its gullies
+        const q = FAR_PEAKS[whoF[c]], L = face(q, whoF[c], x, y);
+        kind = snowy ? SNOWK : PEAK;
+        if (snowy) tint(SNOW_S, 0.1 + 0.9 * L, C); else tint(FAR_S, 0.05 + 0.75 * L, C);
+        blend(C, HAZE, 0.16 + 0.6 * smooth(q[1] + 0.04, 0.5, y));
+      } else skyAt(x, y, C);
+      fR[p] = C[0]; fG[p] = C[1]; fB[p] = C[2]; fKind[p] = kind;
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { // the far layer's glyphs, where a whole cell is one thing
+      const a = 2 * r * cols + c, b = a + cols, k = fKind[b];
+      if (k !== fKind[a] || k === SKY || k === LAKE || k === PEAK || k === HILL) continue;
+      const g = hash(c, r + 300);
+      C[0] = fR[b]; C[1] = fG[b]; C[2] = fB[b];
+      if (k === SNOWK && g < 0.04) { fGlyph[r * cols + c] = HIGH; fInk[r * cols + c] = inkOf(WHITE); } // a glint on the snow
+      else if (k === WOOD && g < 0.2) { fGlyph[r * cols + c] = CARET; fInk[r * cols + c] = inkOf(shade(C, g < 0.08 ? 1.35 : 0.72)); }
+      else if (k === MEAD && g < 0.35) { fGlyph[r * cols + c] = g < 0.2 ? QUOTE : STAR; fInk[r * cols + c] = g < 0.2 ? inkOf(shade(C, 0.75)) : inkOf(g < 0.26 ? GOLD : g < 0.31 ? WHITE : tint(BLOOM_S, 0.75, D)); }
+    }
+
+    // Fair-weather clouds, with room to drift right: how much cloud, and how
+    // lit it is (its edge toward the sun, up and left, is brightest).
+    const SL = Math.ceil(CLOUD * LENGTH * FW) + 2, TW = cols + SL, X0t = Xc[0] - SL / FW;
+    const cH = Math.max(0, Math.min(H2, Math.ceil(rowOf(0.36)))); // clouds lie above this half row, over the sky and the far peaks
+    const cloudD = new Float32Array(cH * TW), cloudL = new Float32Array(cH * TW);
+    {
+      const sd = seed * 3.17;
+      const dense = (x, y) => smooth(0.5, 0.74, fbm(x * 1.7 + sd, y * 5 + 3)) * smooth(0.36, 0.22, y);
+      for (let h = 0; h < cH; h++) for (let j = 0; j < TW; j++) {
+        const x = X0t + (j + 0.5) / FW, y = Yh[h], d = dense(x, y), i = h * TW + j;
+        if (d <= 0) continue;
+        cloudD[i] = d; cloudL[i] = clamp01(0.55 + 5 * (dense(x + 0.02, y + 0.025) - d) - 0.4 * smooth(0.1, 0.4, y - 0.06));
+      }
+    }
+
+    // ---------- the lake ----------
+    // Each half cell below the horizon looks at the point of the water its ray
+    // reaches: `dist` tree distances off (from where the camera is), and x
+    // across; foot is how much farther the next half row down reaches.
+    const wDist = new Float32Array(H2), wFoot = new Float32Array(H2), wave = new Float32Array(N);
+    for (let h = 0; h < H2; h++) { const dy = Math.max(1e-4, Yh[h] - HZ); wDist[h] = LE / dy; wFoot[h] = LE / (dy * dy) / FH; }
+    const WAVES = [[0.16, 0.5, 2.5, 1.4], [0.07, 0.35, 5.5, 1.8], [0.035, 0.22, 12, 2.2]]; // [wavelength, height, wobble across, how far it bends]
+    // The island: an uneven disc of grass with a sand rim, ISLE across.
+    const ISLE = 0.3;
+    const isleEdge = Float32Array.from({ length: 64 }, (_, i) => ISLE * (0.84 + 0.3 * noise(3 + Math.cos((i / 64) * 6.2832) * 1.3, 3 + Math.sin((i / 64) * 6.2832) * 1.3)));
+    const edgeAt = (a) => { const k = ((a / 6.2832 + 1) % 1) * 64, i = k | 0; return lerp(isleEdge[i & 63], isleEdge[(i + 1) & 63], k - i); };
+
+    // ---------- the tree ----------
+    const { tree, clumps } = buildTree(rand, 1.5 / FH);
     // Growth schedule: a branch starts when its parent's tip reaches it, and
     // then takes time in proportion to its length. g runs from 0 to 1.
     const PACE = [0.75, 0.5, 0.8, 1.1]; // time per length: trunk, limb, bough, twig
@@ -303,16 +457,27 @@ const PlumBlossom = (() => {
     for (const b of tree) { b.g0 /= last; b.g1 /= last; }
     const whenGrown = (g) => {
       let lo = 0, hi = T.grow;
-      for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (growth(mid) < g) lo = mid; else hi = mid; }
+      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (growth(m) < g) lo = m; else hi = m; }
       return hi;
     };
-    for (const f of blooms) f.open = whenGrown(passed(tree[f.b], f.s)) + f.wait;
+    // Each clump opens when the wood reaches it, and sheds its petals over
+    // SHED story seconds before it is gone: a few in the breeze, most in the
+    // gale, starting on the left, where the gusts reach first; some are left
+    // for the last band to take.
+    const SHED = 0.9;
+    clumps.forEach((q, i) => {
+      q.id = i;
+      q.open = whenGrown(passed(tree[q.b], q.s)) + q.wait;
+      q.gone = lerp(T.breeze + 0.9, T.hand + 0.9, rand() ** 0.7) + ((tree[q.b].x - ROOT[0]) / S) * 0.5;
+    });
+    clumps.sort((a, b) => tree[a.b].y + a.oy - (tree[b.b].y + b.oy)); // highest first, so each lower clump's lit top lies over the one above
 
-    // Where every branch is, at growth g and time t. Wind bends each branch
-    // toward the right, and a branch carries everything that grows from it.
+    // Where every branch is, at growth g, story time s and screen time t.
+    // Wind bends each branch toward the right, and a branch carries
+    // everything that grows from it.
     const FLEX = [0, 0.016, 0.05, 0.11];
     const grow = (b, g) => { const k = (g - b.g0) / (b.g1 - b.g0); return (b.grown = k <= 0 ? 0 : b.total * (k >= 1 ? 1 : k * (2 - k))); };
-    function poseFlat(g, t) {
+    function pose(g, s, t) {
       for (const b of tree) {
         const n = b.len.length;
         if (!grow(b, g)) continue;
@@ -323,8 +488,8 @@ const PlumBlossom = (() => {
           x = px; y = py;
           b.turn = p.turn + (p.bend * (i + 1)) / p.len.length;
         }
-        const w = Math.min(3, wind(t - b.x * 0.012)); // gusts travel left to right through the crown
-        b.bend = FLEX[b.depth] * w * (0.5 * Math.sin(t * 3.3 + b.phase) - Math.sin(b.mean + b.turn));
+        const w = Math.min(3, wind(s - (b.x - ROOT[0]) * 1.2)); // gusts travel left to right through the crown
+        b.bend = FLEX[b.depth] * w * (0.5 * Math.sin(t * FLUTTER + b.phase) - Math.sin(b.mean + b.turn));
         b.px[0] = x; b.py[0] = y;
         for (let i = 0; i < n; i++) {
           const a = b.ang[i] + b.turn + (b.bend * (i + 1)) / n;
@@ -333,417 +498,307 @@ const PlumBlossom = (() => {
         }
       }
     }
-    // The point a distance s along a posed branch, which run it is on, and how far through that run.
+    // The point a distance s along a posed branch, and which run it is on.
     function at(b, s) {
       let i = 0;
       while (i < b.len.length - 1 && s > b.cum[i + 1]) i++;
       const f = (s - b.cum[i]) / b.len[i];
-      return [lerp(b.px[i], b.px[i + 1], f), lerp(b.py[i], b.py[i + 1], f), i, f];
+      return [lerp(b.px[i], b.px[i + 1], f), lerp(b.py[i], b.py[i + 1], f), i];
     }
 
-    // The same pose in 3D, worked out as the camera sees it: x across from the
-    // root, y down, z toward the camera. The camera going round the tree is the
-    // tree turning, so the camera's angle is added to the yaw of every run. A
-    // turn or a bend is now a small rotation, and `look` sets a point in
-    // perspective on the page.
-    const away = AWAY * S, eye = ground - CROWN[1] * S * tall, windX = Math.cos(DRAW), windZ = Math.sin(DRAW);
-    const spinAt = (t) => SPIN * (t - T.breeze - 0.7); // square on to the tree as built at the moment reduced motion holds still
-    const seen = [0, 0, 0], v = [0, 0, 0]; // seen: x and y on the page (in rows), and how large
-    function look(x, y, z) {
-      const k = away / (away - z);
-      seen[0] = rootX + x * k; seen[1] = eye + (y - eye) * k; seen[2] = k;
-    }
-    // The scene is seen from above the water, so the lake lies flat between the
-    // horizon and the bottom of the screen with the tree's patch of land in the
-    // middle of it. In 3D the eye is the camera. The drawing looks from lower.
-    const u = S * tall, crest = ground - (CROWN[1] + CROWN[3]) * u; // rows to one unit of the tree's height, and the row of the top of its crown
-    const horizon = round ? eye : ground - 0.3 * u, above = Math.max(0.5, ground - horizon); // the row level with the eye, and how far that is above the water
-    const sky = Math.max(2, horizon - crest); // skylines are measured in parts of this: the rows from the top of the crown down to the horizon
-    const isle = 0.55 * S, shore = 3.6 * S; // how far from the trunk the land ends, and the lake
-    const span = (above * away) / (away + shore); // rows from the horizon down to the far shore
-    const turns = round ? [spinAt(0), spinAt(T.pink)] : [0, 0]; // how far round the camera gets
-    // Each skyline is worked out once, two heights to the column, for every
-    // direction the camera will look in. Far things slide to the right as the
-    // camera goes round, so the direction seen in a column is x / F - spin.
-    const lines = SKYLINE.map(([focal, low, high, crests, craggy, snow, seed], l) => {
-      const F = Math.max(1, focal * S), per = 2 * F * aspect, from = -rootX / F - turns[1] - 0.3;
-      const top = new Float32Array(Math.ceil((cols / aspect / F + turns[1] - turns[0] + 0.6) * per) + 18);
-      for (let i = 0; i < top.length; i++) {
-        const a = (from + i / per) * crests;
-        top[i] = lerp(low, high, skyline(a, seed, craggy)) * (low < 0 ? span / sky : 1) + (l > 2 ? 0.03 * (1 - Math.abs(2 * noise(a * 9, seed + 3) - 1)) : 0); // forest has treetops
-      }
-      return { F, per, from, top, snow };
-    });
-    const pan = new Float32Array(rows); // how many columns the water in each row slides for a radian of the camera's turn
-    for (let r = 0; r < rows; r++) pan[r] = away * (1 - (r + 0.5 - horizon) / above) * aspect;
-
-    if (round) for (const b of tree) {
-      const [x, y, z] = b.reach, l = Math.hypot(x, y, z);
-      b.aim = [Math.hypot(x, z) / l, y / l, Math.atan2(z, x)]; // the way it points at rest: how level, how steep, its yaw
-      b.joint = new Float32Array(3 * b.len.length + 3); // x, y, z of every joint
-      b.turn = [0, 0, 0]; b.bend = [0, 0, 0];
-    }
-    function poseRound(g, t) {
-      const spin = spinAt(t);
-      for (const b of tree) {
-        const n = b.len.length, J = b.joint, tw = b.turn, bw = b.bend;
-        if (!grow(b, g)) continue;
-        let x = 0, y = b.y, z = 0;
-        tw.fill(0);
-        if (b.parent >= 0) {
-          const p = tree[b.parent], [, , i, f] = at(p, b.at), P = p.joint, share = (i + 1) / p.len.length;
-          x = lerp(P[i * 3], P[i * 3 + 3], f); y = lerp(P[i * 3 + 1], P[i * 3 + 4], f); z = lerp(P[i * 3 + 2], P[i * 3 + 5], f);
-          for (let j = 0; j < 3; j++) tw[j] = p.turn[j] + p.bend[j] * share;
-        }
-        // the bend is about the axis that carries the branch round toward the wind
-        turned(b.aim[0] * Math.cos(b.aim[2] + spin), b.aim[1], b.aim[0] * Math.sin(b.aim[2] + spin), tw[0], tw[1], tw[2], v);
-        const ax = v[1] * windZ, ay = v[2] * windX - v[0] * windZ, az = -v[1] * windX;
-        const w = FLEX[b.depth] * Math.min(3, wind(t - (rootX + x) * 0.012));
-        const rock = 1 + (0.5 * Math.sin(t * 3.3 + b.phase)) / Math.max(0.05, Math.hypot(ax, ay, az));
-        bw[0] = w * rock * ax; bw[1] = w * rock * ay; bw[2] = w * rock * az;
-        J[0] = x; J[1] = y; J[2] = z;
-        for (let i = 0; i < n; i++) {
-          const share = (i + 1) / n, flat = Math.cos(b.ang[i]), yaw = b.yaw[i] + spin;
-          turned(flat * Math.cos(yaw), Math.sin(b.ang[i]), flat * Math.sin(yaw), tw[0] + bw[0] * share, tw[1] + bw[1] * share, tw[2] + bw[2] * share, v);
-          J[i * 3 + 3] = x += v[0] * b.len[i]; J[i * 3 + 4] = y += v[1] * b.len[i]; J[i * 3 + 5] = z += v[2] * b.len[i];
-        }
-        for (let i = 0; i <= n; i++) {
-          look(J[i * 3], J[i * 3 + 1], J[i * 3 + 2]);
-          b.px[i] = seen[0]; b.py[i] = seen[1]; b.near[i] = J[i * 3 + 2]; b.size[i] = seen[2];
-        }
-      }
-    }
-    const pose = round ? poseRound : poseFlat;
-
-    // Blossoms let go of a petal or two, then leave whole. Flights are closed
-    // form, so any moment can be drawn without stepping a simulation.
-    const carried = new Float32Array(Math.ceil(T.end * 60) + 2); // columns a loose petal has been blown by each 1/60 s
-    for (let i = 1; i < carried.length; i++) carried[i] = carried[i - 1] + (wind(i / 60) * cols * 0.1) / 60;
-    const drift = (t) => { const k = Math.min(carried.length - 2, t * 60), i = k | 0; return lerp(carried[i], carried[i + 1], k - i); };
-
-    const leaving = [];
-    for (const f of blooms) {
-      f.gone = Math.max(f.open + 0.6, lerp(T.breeze + 0.8, T.storm + 1.6, rand() ** 0.38)); // few at first, most as the gale arrives
-      leaving.push({ f, t0: f.gone, whole: true });
-      if (rand() < 0.6) leaving.push({ f, t0: lerp(T.breeze + 0.3, f.gone, Math.sqrt(rand())), whole: false });
-    }
-    leaving.sort((a, b) => a.t0 - b.t0);
-    // In 3D a petal flies through the tree's own space (x across, y down, z
-    // toward where the camera stands when it is square on), along the wind of
-    // the moment it let go. Where it is at time t goes into `spot`.
-    const spot = [0, 0, 0];
-    function fly(p, t) {
-      const age = t - p.t0, ease = age - 0.3 * (1 - Math.exp(-age / 0.3));
-      const blown = (((drift(t) - p.d0) / aspect) * p.push * ease) / age, wob = Math.min(1, age) * p.amp;
-      const side = (Math.sin(age * p.freq + p.phase) * wob) / aspect;
-      spot[0] = p.x + p.ux * blown - p.uz * side;
-      spot[1] = p.y + p.fall * ease + blown * p.tilt + Math.cos(age * p.freq * 0.7 + p.phase) * wob * 0.4;
-      spot[2] = p.z + p.uz * blown + p.ux * side;
-    }
+    // Petals. Each clump lets go of its petals as it sheds, from anywhere on
+    // it, and a few leave early in the breeze; each one rides the wind to the
+    // right, along a wavering path that lifts in the gusts. Flights are closed
+    // form, so any moment can be drawn directly. Some pass behind the tree.
     const petals = [];
-    for (let t = T.breeze, k = 0; k < leaving.length; t += 0.05) {
-      pose(1, t);
-      for (; k < leaving.length && leaving[k].t0 < t + 0.05; k++) {
-        const { f, t0, whole } = leaving[k], b = tree[f.b], [x, y, i, j] = at(b, f.s);
-        const p = {
-          t0, whole, d0: drift(t0),
-          x: x * aspect + f.dx + 0.5, y: y + f.dy + 0.5,
-          push: R(0.7, 1.3), fall: rows * R(0.03, 0.09), tilt: R(-0.1, 0.06),
-          amp: R(0.4, 1.4), freq: R(2.5, 5), phase: R(0, 6.28),
-          ink: whole ? f.ink : PINK + 3 + ((rand() * 4) | 0),
-        };
-        petals.push(p);
-        if (!round) continue;
-        const J = b.joint, spin = spinAt(t), c = Math.cos(spin), s = Math.sin(spin);
-        const xs = lerp(J[i * 3], J[i * 3 + 3], j) + f.dx / aspect, zs = lerp(J[i * 3 + 2], J[i * 3 + 5], j);
-        p.x = xs * c + zs * s; p.y = lerp(J[i * 3 + 1], J[i * 3 + 4], j) + f.dy; p.z = zs * c - xs * s;
-        p.ux = Math.cos(DRAW - spin); p.uz = Math.sin(DRAW - spin);
-        p.fall *= 2.2; // it falls faster, and comes down on the grass or the water at `land`, if it gets there
-        p.land = Infinity;
-        for (let a = 0.1, was = p.y; t0 + a < T.pink; a += 0.1, was = spot[1]) {
-          fly(p, t0 + a);
-          if (spot[1] >= ground) { p.land = t0 + a - (0.1 * (spot[1] - ground)) / (spot[1] - was); break; }
+    {
+      const leaving = [];
+      for (const q of clumps) {
+        const n = Math.max(3, Math.min(16, Math.round(q.r * FH * 1.3)));
+        for (let j = 0; j < n; j++) leaving.push({ q, t0: q.gone - SHED * rand() ** 0.8 });
+        for (let j = rand() < 0.5 ? 2 : 1; j > 0; j--) leaving.push({ q, t0: lerp(T.breeze + 0.2, q.gone - SHED, rand()) }); // the breeze takes a few early
+      }
+      leaving.sort((a, b) => a.t0 - b.t0);
+      for (let s = T.breeze, k = 0; k < leaving.length; s += 0.05) {
+        pose(1, s, s / SPEED);
+        for (; k < leaving.length && leaving[k].t0 < s + 0.05; k++) {
+          const { q, t0 } = leaving[k], [x, y] = at(tree[q.b], q.s), a = R(0, 6.28), d = Math.sqrt(rand()) * q.r;
+          petals.push({
+            t0, d0: carried(t0), x: x + q.ox + Math.cos(a) * d, y: y + q.oy + Math.sin(a) * d * 0.8,
+            push: R(0.7, 1.3), fall: R(0.01, 0.04), rise: R(-0.08, 0.32), amp: R(0.006, 0.02), freq: R(5, 12), phase: R(0, 6.28),
+            front: rand() < 0.7, tone: R(0.72, 0.98), mark: rand() < 0.4, whole: rand() < 0.12,
+          });
         }
       }
     }
-    const specks = []; // tufts of grass and wild flowers on the tree's patch of land, set on the ground so that they turn with it
-    for (let i = 0; i < S * S * 0.045; i++) {
-      const far = rand() ** 0.6 * isle * 0.8, a = R(0, 6.28), h = rand(), hue = rand();
-      specks.push({
-        x: Math.cos(a) * far, z: Math.sin(a) * far,
-        glyph: h < 0.45 ? TUFT : h < 0.62 ? COMMA : h < 0.74 ? HIGH : STAR,
-        ink: h < 0.74 ? (hue < 0.5 ? ISLE + 2 : LEAF + 1) : hue < 0.45 ? GOLD : hue < 0.8 ? WHITE : PINK + 4,
-      });
-    }
-    // How many steps lighter something is for being `near` rows closer to the
-    // camera than the trunk (darker, if it is behind). On the flat tree: none.
-    const lighter = (near, dark, light) => Math.round(Math.max(-1, Math.min(1, near / (CROWN[2] * S))) * (near < 0 ? dark : light));
-    const rose = (level, tone) => (round ? SHADE + Math.max(0, Math.min(11, level + 3 + tone)) : PINK + level);
-
-    function put(c, r, ch, colour, width, heavy = 0) {
-      if (c < 0 || c >= cols || r < 0 || r >= ground) return;
-      const i = r * cols + c;
-      if (width < rank[i]) return;
-      rank[i] = width; glyph[i] = ch; ink[i] = colour; bold[i] = heavy;
-    }
-    // Fill a whole cell with a colour, behind whatever glyph is in it. In 3D only the nearest fill shows.
-    function block(c, r, colour, near) {
-      const i = r * cols + c;
-      if (round && near < deep[i]) return;
-      deep[i] = near;
-      paint[r * 2 * cols + c] = paint[(r * 2 + 1) * cols + c] = colour;
+    const spot = [0, 0];
+    function fly(p, s) { // where petal p is at story time s, in frame heights at the tree, into spot
+      const age = s - p.t0, ease = age - 0.25 * (1 - Math.exp(-age / 0.25)); // a petal takes a moment to get up to speed
+      const u = ((carried(s) - p.d0) * p.push * ease) / age;
+      spot[0] = p.x + u + 0.006 * Math.sin(age * 4 + p.phase) * Math.min(1, age);
+      spot[1] = p.y + p.fall * ease - p.rise * u + p.amp * Math.sin(u * p.freq + p.phase) * Math.min(1, u * 5);
     }
 
-    // A branch too thin to fill cells is drawn as a line of slashes, bars and
-    // dashes, choosing each glyph by where the line crosses its cell.
-    function thin(c0, r0, c1, r1, colour, width, heavy = 0) {
-      const dc = c1 - c0, dr = r1 - r0, wide = Math.abs(dc), high = Math.abs(dr);
-      const rising = dc * dr < 0; // climbs to the right, like a slash
-      if (wide <= high * 1.3) { // steep: one glyph per row
-        const lo = Math.min(r0, r1), hi = Math.max(r0, r1);
-        for (let r = Math.floor(lo); r < hi; r++) {
-          const ya = Math.max(lo, r), yb = Math.min(hi, r + 1), cover = yb - ya;
-          if (cover < 0.25) continue;
-          const ca = c0 + (dc * (ya - r0)) / dr, cb = c0 + (dc * (yb - r0)) / dr;
-          const stub = cover < 0.6 ? ((ya + yb) / 2 - r > 0.5 ? (rising ? COMMA : DOT) : HIGH) : 0;
-          put(Math.floor((ca + cb) / 2), r, stub || (Math.floor(ca) === Math.floor(cb) ? BAR : rising ? SLASH : BACK), colour, width, heavy);
-        }
-      } else { // shallow: one glyph per column
-        const lo = Math.min(c0, c1), hi = Math.max(c0, c1), slope = high / wide;
-        const level = (c) => { // twice the row the line is on at column c: even is a row edge, odd a row middle
-          const y = r0 + (dr * (Math.min(hi, Math.max(lo, c + 0.5)) - c0)) / dc, f = y - Math.floor(y);
-          return Math.floor(y) * 2 + (f < 0.25 ? 0 : f < 0.72 ? 1 : 2);
-        };
-        for (let c = Math.floor(lo); c < hi; c++) {
-          const xa = Math.max(lo, c), xb = Math.min(hi, c + 1);
-          if (xb - xa < 0.35) continue;
-          const y = r0 + (dr * ((xa + xb) / 2 - c0)) / dc, r = Math.floor(y), f = y - r;
-          if (slope > 0.6) put(c, r, rising ? SLASH : BACK, colour, width, heavy);
-          else if (slope > 0.2) put(c, r, f < 0.36 ? (rising ? HIGH : TICK) : f > 0.64 ? (rising ? COMMA : DOT) : DASH, colour, width, heavy);
-          else { // nearly flat: __,--' in half-row steps, with a tick where the line changes level
-            const q = level(c), steps = level(c + (rising ? 1 : -1)) < q, lands = level(c + (rising ? -1 : 1)) > q;
-            if (q % 2 === 0) put(c, q / 2 - 1, LOW, colour, width, heavy);
-            else put(c, (q - 1) / 2, steps ? (rising ? HIGH : TICK) : lands ? (rising ? COMMA : DOT) : DASH, colour, width, heavy);
-          }
-        }
-      }
-    }
+    // ---------- drawing ----------
+    // The tree is drawn into a layer of its own first, so the lake can mirror it.
+    const tR = new Float32Array(N), tG = new Float32Array(N), tB = new Float32Array(N), tA = new Uint8Array(N);
+    const tGlyph = new Uint8Array(cells), tInk = new Uint8Array(cells), tBold = new Uint8Array(cells);
+    const tPut = (c, r, g, colour, heavy = 0) => { if (c >= 0 && c < cols && r >= 0 && r < rows) { const i = r * cols + c; tGlyph[i] = g; tInk[i] = colour; tBold[i] = heavy; } };
+    const tSet = (p, c) => { tR[p] = c[0]; tG[p] = c[1]; tB[p] = c[2]; tA[p] = 1; };
+    let K = 1; // how much larger the tree is drawn for the camera's push
+    const sx = (x) => colOf(ROOT[0] + (x - ROOT[0]) * K), sy = (y) => rowOf(HZ + (y - HZ) * K); // a column, a half row
 
-    // Thick wood fills every cell within its width, with grain that follows
-    // the limb and light falling from the upper left.
-    function thick(x0, y0, x1, y1, wa, wb, near) {
-      const dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy || 1e-9, reach = Math.max(wa, wb) / 2;
-      const lean = dx * dy < 0 ? SLASH : BACK, steep = Math.abs(dx * aspect) <= Math.abs(dy) * 1.3;
-      for (let r = Math.floor(Math.min(y0, y1) - reach); r <= Math.max(y0, y1) + reach; r++) {
-        // the grain follows the limb: a bar where its centre stays in one column across this row
-        const centre = (y) => Math.floor((x0 + (dx * (y - y0)) / dy) * aspect);
-        const grain = steep && centre(r) === centre(r + 1) ? BAR : lean;
-        for (let c = Math.floor((Math.min(x0, x1) - reach) * aspect); c <= (Math.max(x0, x1) + reach) * aspect; c++) {
-          const px = (c + 0.5) / aspect - x0, py = r + 0.5 - y0;
-          const k = clamp01((px * dx + py * dy) / len2), ox = px - dx * k, oy = py - dy * k;
-          const half = lerp(wa, wb, k) / 2;
-          if (ox * ox + oy * oy > half * half) continue;
-          const lit = -(ox + oy) * 0.7 / half, tone = Math.max(0, Math.min(5, Math.round(2.4 + lit * 2.2 + (hash(c, r + 77) - 0.5) * 1.4)));
-          put(c, r, hash(c, r) < 0.16 ? GRAIN[(hash(r, c) * 3) | 0] : grain, BARK + tone, near + half * 2, 1);
-          if (c >= 0 && c < cols && r >= 0 && r < ground) block(c, r, BARK + (tone >> 1), near + half * 2);
-        }
-      }
-    }
-
-    // The scene behind the tree at time t: the colour of every half cell, and
-    // the scene's own glyphs (in `mark` and `tint`, shown wherever the tree
-    // leaves a cell empty). Above the horizon it is sky and skylines. Below it
-    // every half cell is a point on the flat ground, found by looking through
-    // it from the eye: lake, the tree's patch of land, or the far bank.
-    const SKIES = 0, PEAK = 1, HILLS = 2, WOOD = 3, MEAD = 4, WATER = 5, MIRROR = 6, SHALLOW = 7, BEACH = 8, GRASS = 9;
-    const EDGE = 0.022; // how much of a bank of forest, from its top down, is in the sun (in parts of the sky)
-    function drawScene(t) {
-      const spin = round ? spinAt(t) : 0, cs = Math.cos(spin), sn = Math.sin(spin);
-      const first = Math.max(0, Math.min(rows * 2, Math.ceil(horizon * 2 - 0.5))); // the first half row whose middle is below the horizon
-      const sunC = (0.3 * rootX + away * spin) * aspect, sunR = Math.max(1.6, 0.085 * u), sunY = Math.max(sunR + 1, crest * 0.55 + 0.12 * u);
-      const nearest = (rows - horizon) / above, farthest = away / (away + shore); // how large the nearest water on screen is drawn, and the farthest
-      const beat = Math.floor(t * 3); // light on the water twinkles in steps
-      mark.fill(0);
-      for (let c = 0; c < cols; c++) {
-        const xr = (c + 0.5) / aspect - rootX; // rows across from the root
-        for (let l = 0; l < lines.length; l++) {
-          const L = lines[l];
-          here[l] = Math.max(9, Math.min(L.top.length - 10, Math.round((xr / L.F - spin - L.from) * L.per)));
-          tops[l] = L.top[here[l]];
-        }
-        for (let h = 0; h < first; h++) { // sky, and what stands against it
-          const y = (h + 0.5) / 2, up = (horizon - y) / sky, grain = (((c & 1) * 2 + (h & 1) * 3) % 4) * 0.1 - 0.15;
-          let colour, what = SKIES;
-          if (up < tops[3]) { what = WOOD; colour = LEAF + (up > tops[3] - EDGE ? 0 : 1); }
-          else if (up < tops[2]) { what = HILLS; colour = HILL + (lines[2].top[here[2] + 3] >= lines[2].top[here[2] - 3] ? 0 : 1); }
-          else if (up < tops[1] || up < tops[0]) { // a mountain: lit from the left, each ridge running down to the right
-            const l = up < tops[1] ? 1 : 0, L = lines[l], j = Math.max(4, Math.min(L.top.length - 5, here[l] - Math.round((tops[l] - up) * sky * aspect * 1.6)));
-            what = PEAK; colour = ROCK + l * 4 + (up > L.snow + 0.05 * hash(j >> 2, l) ? 2 : 0) + (L.top[j + 4] < L.top[j - 4] ? 1 : 0);
-          } else {
-            const d = Math.hypot((c + 0.5 - sunC) / aspect, y - sunY) / sunR;
-            colour = d < 1 ? SUN : SKY + Math.max(0, Math.min(9, Math.floor(clamp01(y / horizon) ** 1.25 * 9.5 + grain + (d < 1.7 ? 2 : d < 2.5 ? 1 : 0))));
-          }
-          kind[h] = what; paint[h * cols + c] = colour;
-        }
-        let lakeFrom = -1, open = true; // where this column first reaches the water, and whether it is still on the far side of the tree's land
-        for (let h = first; h < rows * 2; h++) { // the ground
-          const y = (h + 0.5) / 2, k = (y - horizon) / above, z = away * (1 - 1 / k), x = xr / k, rho = Math.hypot(x, z) || 1e-9;
-          const wx = (x * cs + z * sn) / rho, wz = (z * cs - x * sn) / rho; // which way that is from the trunk, on the ground as it lies (the camera's turn undone)
-          const grain = (((c & 1) * 2 + (h & 1) * 3) % 4) * 0.1 - 0.15;
-          const edge = rho < isle * 1.6 ? isle * (0.86 + 0.28 * noise(3 + wx * 1.3, 3 + wz * 1.3)) : 0;
-          let colour, what;
-          if (rho < edge) { // the tree's patch of land
-            const patch = noise(40 + (wx * rho * 2.7) / S, 40 + (wz * rho * 2.7) / S);
-            const shadow = Math.hypot((wx * rho - 0.1 * S) / (0.36 * S), (wz * rho) / (0.25 * S)) < 1;
-            what = rho > edge * 0.88 && z > -0.3 * edge ? BEACH : GRASS;
-            colour = what === BEACH ? SAND : ISLE + (shadow ? 2 : patch > 0.55 ? 0 : 1);
-            open = false;
-          } else if (rho < edge * 1.35) { what = SHALLOW; colour = SHOAL; open = false; }
-          else {
-            const bank = rho > shore * 0.8 ? shore * (0.82 + 0.36 * noise(7 + wx * 1.6, 7 + wz * 1.6)) : Infinity;
-            if (rho >= bank) { // the far bank: a strip of meadow at the water's edge, then forest, bank behind bank
-              const up = (horizon - y) / sky, n = up < tops[5] ? 2 : up < tops[4] ? 1 : 0; // which bank of forest: each has a sunlit top, and the nearest is deepest at its foot
-              what = rho < bank * 1.1 ? MEAD : WOOD;
-              colour = what === MEAD ? TURF + (noise((here[3] >> 1) * 0.35, 5) > 0.5 ? 1 : 0) : LEAF + n + (n && up > tops[3 + n] - EDGE ? 0 : n === 2 && up < tops[5] - 4 * EDGE ? 2 : 1);
-            } else {
-              if (lakeFrom < 0) lakeFrom = y;
-              const depth = clamp01((k - farthest) / (nearest - farthest)) ** 0.7 * 6.6 + grain, m = y - lakeFrom;
-              what = WATER; colour = LAKE + Math.max(0, Math.min(6, Math.floor(depth)));
-              if (open && m < 3.5 && hash(h, (c - Math.round(pan[h >> 1] * spin)) >> 2) > 0.12 + m * 0.2) { // the far bank stands in the water, squeezed and broken by ripples
-                const from = lakeFrom - m * 4, upside = (horizon - from) / sky; // the row that is mirrored here
-                if (from >= horizon || upside < tops[3]) { what = MIRROR; colour = GLASS + (m < 0.5 ? 0 : 1); }
-                else if (upside < tops[2]) { what = MIRROR; colour = GLASS + 2; }
-                else if (upside < tops[1] || upside < tops[0]) colour = Math.max(LAKE, colour - 2);
-              }
-            }
-          }
-          kind[h] = what; paint[h * cols + c] = colour;
-        }
-        for (let r = 0; r < rows; r++) { // the scene's glyphs, where a whole cell is one thing: an edge is left clean
-          const what = kind[r * 2 + 1], i = r * cols + c, fill = paint[(r * 2 + 1) * cols + c];
-          if (what !== kind[r * 2] || what === SKIES || what === GRASS || what === HILLS) continue;
-          if (what === PEAK) { // strokes that follow the faces
-            const l = fill >= ROCK + 4 ? 1 : 0;
-            if (hash(here[l] >> 1, r + 300) < 0.07) { mark[i] = (fill - ROCK) & 1 ? BACK : SLASH; tint[i] = ROCK + ((fill - ROCK) ^ 1); }
-          } else if (what === WOOD) { // treetops
-            if (hash(here[3] >> 1, r + 500) < 0.25) { mark[i] = FIR; tint[i] = fill === LEAF ? LEAF + 2 : fill - 1; }
-          } else if (what === MEAD) { // wild flowers
-            const h = hash(here[3] >> 1, r + 700);
-            if (h < 0.4) { mark[i] = h < 0.22 ? STAR : TUFT; tint[i] = h < 0.12 ? GOLD : h < 0.22 ? WHITE : LEAF + 1; }
-          } else if (what === BEACH || what === SHALLOW) {
-            if (hash(c, r + 900) < 0.14) { mark[i] = what === BEACH ? COLON : DOT; tint[i] = what === BEACH ? BARK + 5 : GLINT; }
-          } else { // water: ripples that drift, and the sun's light coming across it
-            const slid = c - pan[r] * spin - t * 0.8, slot = Math.floor(slid / 3), h = hash(slot, r + 1100);
-            if (Math.abs(c - sunC) < Math.min(1.5 + (r - horizon) * 0.45, sunR * aspect * 1.6) && hash(c, r * 31 + beat) < 0.3) { mark[i] = hash(c, r + beat) < 0.4 ? STAR : HIGH; tint[i] = GLINT; }
-            else if (h < 0.13 && slid - slot * 3 < 1 + h * 20) { mark[i] = h < 0.09 ? WAVE : DASH; tint[i] = what === MIRROR ? LAKE + 1 : fill - LAKE < 2 ? GLINT : fill - 2; }
-          }
-        }
-      }
-      for (const k of specks) { // tufts and flowers on the tree's patch of land
-        const zc = k.x * sn + k.z * cs, size = away / (away - zc);
-        const c = Math.floor((rootX + (k.x * cs - k.z * sn) * size) * aspect), r = Math.floor(horizon + above * size);
-        if (c >= 0 && c < cols && r >= 0 && r < rows) { mark[r * cols + c] = k.glyph; tint[r * cols + c] = k.ink; }
-      }
-    }
-
-    function drawTree(g, t) {
-      const spin = spinAt(t), cs = Math.cos(spin), sn = Math.sin(spin); // 3D: how far round the camera has come
-      rank.fill(round ? -Infinity : 0);
+    const darkBark = inkOf(tint(BARK_S, 0.2, C));
+    function drawWood(g) {
       for (const b of tree) {
         if (!b.grown) continue;
         const ripe = 0.4 + 0.6 * smooth(0, 0.45, g - b.g0); // wood thickens after it has grown
         const width = (s) => ripe * (b.w1 + (b.w0 - b.w1) * (1 - s / b.total) ** (b.depth === 1 ? 2 : 1) +
-          (b.depth ? 0 : b.w0 * 0.9 * Math.exp(-s / (b.total * 0.12)))); // limbs slim quickly; the trunk flares at the root
+          (b.depth ? 0 : b.w0 * 0.45 * Math.exp(-s / (b.total * 0.07)))); // limbs slim quickly; the trunk flares at the root
         for (let i = 0; i < b.len.length && b.cum[i] < b.grown; i++) {
           const f = Math.min(1, (b.grown - b.cum[i]) / b.len[i]);
-          const x0 = b.px[i], y0 = b.py[i], x1 = lerp(x0, b.px[i + 1], f), y1 = lerp(y0, b.py[i + 1], f);
-          const wa = width(b.cum[i]) * b.size[i], wb = width(b.cum[i] + b.len[i] * f) * lerp(b.size[i], b.size[i + 1], f);
-          const strokes = Math.round((wa + wb) / 2), near = lerp(b.near[i], b.near[i + 1], f / 2); // nearer wood is lighter, and hides what is behind
-          if (wa * aspect < 1.7) thin(x0 * aspect, y0, x1 * aspect, y1, BARK + 3 + lighter(near, 2, 2), near + wa, 1); // bold: a dark line needs the weight to show against the scene
-          else if (Math.abs(x1 - x0) * aspect <= Math.abs(y1 - y0) * 2.4) thick(x0, y0, x1, y1, wa, wb, near);
-          else for (let j = 0; j < Math.max(1, strokes); j++) { // thick but shallow: parallel strokes a row apart, light on top
-            const o = j - (Math.max(1, strokes) - 1) / 2;
-            thin(x0 * aspect, y0 + o, x1 * aspect, y1 + o, BARK + (strokes > 1 ? Math.max(0, 4 - 2 * j) : 3), near + wa, 1);
+          const c0 = sx(b.px[i]), h0 = sy(b.py[i]), c1 = sx(lerp(b.px[i], b.px[i + 1], f)), h1 = sy(lerp(b.py[i], b.py[i + 1], f));
+          const wa = (width(b.cum[i]) * K * FW) / 2, wb = (width(b.cum[i] + b.len[i] * f) * K * FW) / 2; // half widths, in columns
+          if (Math.max(wa, wb) < 0.85) { line(c0, h0 / 2, c1, h1 / 2, (c, r, gl) => tPut(c, r, gl, darkBark, 1)); continue; }
+          // thick wood fills its half cells, lit from the upper left, with grain along it
+          const dc = c1 - c0, dh = (h1 - h0) * sq, len2 = dc * dc + dh * dh || 1e-9, reach = Math.max(wa, wb) + 1;
+          const along = Math.abs(dc) <= Math.abs(dh) * 0.7 ? BAR : dc * dh < 0 ? SLASH : BACK;
+          for (let h = Math.max(0, Math.floor(Math.min(h0, h1) - reach / sq)); h <= Math.min(H2 - 1, Math.max(h0, h1) + reach / sq); h++) {
+            for (let c = Math.max(0, Math.floor(Math.min(c0, c1) - reach)); c <= Math.min(cols - 1, Math.max(c0, c1) + reach); c++) {
+              const px = c + 0.5 - c0, py = (h + 0.5 - h0) * sq, k = clamp01((px * dc + py * dh) / len2), ox = px - dc * k, oy = py - dh * k, w = lerp(wa, wb, k);
+              if (ox * ox + oy * oy > w * w) continue;
+              const p = h * cols + c, lit = -(ox * 0.8 + oy * 0.6) / w, across = (ox * dh - oy * dc) / Math.sqrt(len2); // across the wood, in columns
+              tSet(p, tint(BARK_S, 0.4 + 0.36 * lit + 0.2 * (soft(across * 0.9 + b.phase, k * 2 + i) - 0.5) + 0.08 * (hash(c, h + 77) - 0.5), C));
+              if (h & 1 && hash(c, h >> 1) < 0.55) tPut(c, h >> 1, hash(c, h) < 0.15 ? GRAIN[(hash(h, c) * 3) | 0] : along, inkOf(tint(BARK_S, 0.55 + 0.3 * lit, D)), 1);
+            }
           }
         }
       }
-      for (const f of blooms) {
-        const b = tree[f.b];
-        if (t < f.open || t >= f.gone || b.grown < Math.min(f.s, b.total)) continue;
-        const [x, y, j, k] = at(b, f.s), c = Math.floor(x * aspect) + f.dx, r = Math.floor(y) + f.dy;
-        if (c < 0 || c >= cols || r < 0 || r >= ground) continue;
-        const age = t - f.open, i = r * cols + c, near = lerp(b.near[j], b.near[j + 1], k), tone = lighter(near, 5, 2);
-        const front = near + 2.5 - 2 * Math.min(1, f.e), colour = rose(f.ink - PINK, tone); // 3D: a puff is a ball, nearest at its heart
-        if (f.body && age >= 0.26) block(c, r, Math.max(SHADE, colour - 2), front); // the body of a puff is solid: a deeper pink behind its blossoms
-        if (round) { // 3D: only the nearest thing in a cell shows
-          if (front < rank[i]) continue;
-          rank[i] = front;
+    }
+
+    // A clump of blossom: a lumpy ball of pink, lit from the upper left,
+    // deeper underneath, with full flowers at its heart and petals catching the
+    // light along its top. It opens from a bud, flashes pale as it opens, and
+    // frays away as it sheds.
+    const owner = new Int32Array(N);
+    function drawClumps(s, t) {
+      for (const q of clumps) {
+        const age = s - q.open, b = tree[q.b];
+        if (age < 0 || s >= q.gone || b.grown < Math.min(q.s, b.total)) continue;
+        const [x, y] = at(b, q.s), cx = sx(x + q.ox), ch = sy(y + q.oy);
+        const lit = 0.5 + 0.1 * Math.max(-1, Math.min(1, -((x - ROOT[0]) / S - CROWN[0]) / CROWN[2] * 0.7 + ((ROOT[1] - y) / S - CROWN[1]) / CROWN[3])); // the crown's upper left is in the sun
+        if (age < 0.2) { // a bud: one dark red half cell
+          const c = Math.floor(cx), h = Math.floor(ch);
+          if (c >= 0 && c < cols && h >= 0 && h < H2) tSet(h * cols + c, tint(BLOOM_S, 0.12, C));
+          continue;
         }
-        glyph[i] = age < 0.12 ? DOT : age < 0.26 ? RING : f.glyph; // bud, half open, then a flash as it opens
-        ink[i] = age < 0.12 ? rose(0, tone) : age < 0.26 ? rose(2, tone) : age < 0.38 ? (tone < 0 ? rose(8, tone * 2) : WHITE) : colour;
-        bold[i] = f.e < 0.5 && age >= 0.26 && tone > -2 ? 1 : 0; // the heart of a puff is set bold, unless it is far off
-      }
-      const blownNow = drift(t);
-      if (round) for (const p of petals) { // 3D: petals fly through the tree and in front of it, and lie where they land
-        if (t <= p.t0) break;
-        const when = Math.min(t, p.land);
-        fly(p, when);
-        if (t > p.land) { // lying where it came down, until the gale sweeps it along
-          const swept = (Math.max(0, blownNow - drift(Math.max(p.land, T.storm - 1))) * 0.5) / aspect;
-          spot[0] += p.ux * swept; spot[1] = ground; spot[2] += p.uz * swept;
+        const o = smooth(0.2, 0.65, age), swell = o * (1 + 0.12 * Math.sin(Math.PI * o)); // opens with a little overshoot
+        const full = 1 - smooth(q.gone - SHED, q.gone, s), young = 1 - o;
+        const rc = q.r * K * FW * swell * (0.4 + 0.6 * full), rh = rc / sq; // radius in columns and in half rows
+        const flash = age < 0.42 && age > 0.28;
+        const ca = Math.max(0, Math.floor(cx - rc * 1.2)), cb = Math.min(cols - 1, Math.ceil(cx + rc * 1.2));
+        const ha = Math.max(0, Math.floor(ch - rh * 1.2)), hb = Math.min(H2 - 1, Math.ceil(ch + rh * 1.2));
+        const c0 = Math.floor(cx), r0 = Math.floor(ch / 2);
+        for (let h = ha; h <= hb; h++) for (let c = ca; c <= cb; c++) {
+          const dx = (c + 0.5 - cx) / rc, dy = (h + 0.5 - ch) / rh, e2 = dx * dx + dy * dy;
+          if (e2 > 1.44) continue;
+          const ax = Math.abs(dx), ay = Math.abs(dy), turn = ax + ay ? (dy >= 0 ? (dx >= 0 ? dy / (ax + ay) : 2 - dy / (ax + ay)) : (dx < 0 ? 2 + ay / (ax + ay) : 4 - ay / (ax + ay))) * 2 : 0; // 0 to 8 round the clump
+          const j = Math.min(7, turn | 0), e = Math.sqrt(e2) * (1 - 0.18 * lerp(q.lumps[j], q.lumps[j + 1], turn - j));
+          if (e > 1 || hash(c - c0 + q.id * 97, h - 2 * r0 + q.id * 31) > full * 1.25 + 0.05 * (1 - e)) continue; // fraying as it sheds
+          const p = h * cols + c, f = hash(c - c0 + q.id * 13, h - 2 * r0 + q.id * 7), v = lit + 0.05 * q.tone - 0.26 * dy - 0.14 * dx - 0.12 * e - 0.25 * young + (f < 0.1 ? 0.3 : f > 0.95 ? -0.28 : 0); // single flowers paler, holes deeper
+          tSet(p, tint(BLOOM_S, v, C)); owner[p] = q.id;
+          if (!(h & 1)) continue;
+          const r = h >> 1, g = hash(q.id * 977 + c - c0 + 40, r - r0 + 40); // the cell this lower half belongs to
+          if (rc < 1.4) { tGlyph[r * cols + c] = 32; continue; }
+          if (e < 0.42) {
+            if (flash && g < 0.6) tPut(c, r, STAR, inkOf(WHITE), 1);
+            else if (g < 0.45) tPut(c, r, g < 0.22 ? AT : STAR, inkOf(tint(BLOOM_S, v + 0.3, C)), 1);
+            else tGlyph[r * cols + c] = 32;
+          } else if (e < 0.85) {
+            if (g < 0.14) tPut(c, r, g < 0.07 ? STAR : RING, inkOf(tint(BLOOM_S, v + 0.24, C)));
+            else if (g > 0.9) tPut(c, r, COMMA, inkOf(tint(BLOOM_S, v - 0.25, C)));
+            else tGlyph[r * cols + c] = 32; // the twigs behind are hidden inside a clump
+          } else if (dy < 0 ? g < 0.35 : g < 0.12) tPut(c, r, dy < 0 ? (g < 0.2 ? HIGH : DOT) : COMMA, inkOf(tint(BLOOM_S, dy < 0 ? v + 0.32 : v - 0.25, C)));
         }
-        const z = spot[0] * sn + spot[2] * cs;
-        look(spot[0] * cs - spot[2] * sn, spot[1], z);
-        const c = Math.floor(seen[0] * aspect), r = Math.floor(seen[1]), i = r * cols + c;
-        if (c < 0 || c >= cols || r < 0 || r >= rows || z > away * 0.55 || z < rank[i]) continue; // not when it is right in front of the lens
-        rank[i] = z;
-        const big = seen[2] > 1.15 || (p.whole && seen[2] > 0.92); // close to the camera a petal is a bigger mark, and far off a blossom is a smaller one
-        glyph[i] = (big ? WHOLE : PETAL)[((when - p.t0) * 5 + p.phase) & 3];
-        ink[i] = rose(p.ink - PINK, lighter(z, 5, 2));
-        bold[i] = seen[2] > 1.3 ? 1 : 0;
       }
-      else for (const p of petals) {
-        const age = t - p.t0;
-        if (age <= 0) break;
-        const ease = age - 0.3 * (1 - Math.exp(-age / 0.3)); // a petal takes a moment to get up to speed
-        const blown = ((blownNow - p.d0) * p.push * ease) / age, wob = Math.min(1, age) * p.amp;
-        const c = Math.floor(p.x + blown + Math.sin(age * p.freq + p.phase) * wob);
-        const r = Math.floor(p.y + p.fall * ease + blown * p.tilt + Math.cos(age * p.freq * 0.7 + p.phase) * wob * 0.4);
-        if (c < 0 || c >= cols || r < 0 || r >= ground || glyph[r * cols + c] > 32) continue; // petals pass behind the tree
-        const i = r * cols + c, beat = (age * 5 + p.phase) | 0;
-        glyph[i] = (p.whole ? WHOLE : PETAL)[beat % 4];
-        ink[i] = p.ink;
+      // the rim: sunlight through the top and left edges of the blossom
+      for (let h = 1; h < H2; h++) for (let c = 1; c < cols; c++) {
+        const p = h * cols + c;
+        if (owner[p] < 0 || (tA[p - cols] && tA[p - 1])) continue;
+        tR[p] += (255 - tR[p]) * 0.4; tG[p] += (236 - tG[p]) * 0.4; tB[p] += (242 - tB[p]) * 0.4;
       }
     }
 
-    // The gale: every row is a stream of petals moving right at its own speed,
-    // thickest where the gusts are. `d` is how full a cell is: up to 1 it is the
-    // chance of a petal there, past 1 the cell floods pink, and in the reveal it
-    // runs back down to nothing, which leaves the page showing.
-    function drawGale(t) {
-      const since = t - T.storm, rise = clamp01(since / (T.pink - T.storm)) ** 1.5;
-      const fade = (t - T.reveal) / (T.end - T.reveal);
-      for (let r = 0, i = 0; r < rows; r++) {
-        const shift = cols * (0.32 + 0.3 * hash(r, 11)) * since + hash(r, 5) * 997;
-        for (let c = 0; c < cols; c++, i++) {
-          const x = c - cols * 0.6 * since; // gusts drift right with the wind
-          const calm = 1 - noise(x * 0.025, r * 0.12) * 0.65 - noise(x * 0.09, r * 0.4 + 40) * 0.35; // 0 in the heart of a gust
-          let d = rise * 3.2 - (c / cols) * 0.7 - calm;
-          if (fade > 0) d = Math.min(d, 1.7 - 1.9 * smooth(0, 1, fade * 3.45 - (c / cols) * 1.4 - calm * 0.7));
-          const level = Math.round(smooth(0.95, 1.3, d) * 16);
-          wash[i] = level ? FLOOD + level : 0;
-          if (d <= 0) continue;
-          const slot = Math.floor(c - shift), h = hash(slot, r), k = hash(slot, r + 4096);
-          if (h < (d < 1.25 ? d : lerp(1, 0.1, smooth(1.25, 1.6, d)))) {
-            if (k < smooth(0.35, 0.95, d)) { // a whole blossom
-              glyph[i] = BODY[(k * 977) & 3];
-              ink[i] = d > 1.3 ? PINK + 7 : PINK + 1 + ((h * 89) % 7 | 0);
-            } else { // a petal, tumbling
-              glyph[i] = PETAL[((k * 977 + t * 5) | 0) & 3];
-              ink[i] = d > 1.3 ? PINK + 7 : PINK + 4 + ((h * 89) % 4 | 0);
+    // The far layer, the lake and the island, into the frame's colours, with
+    // the scene's own glyphs. kF is how much larger the far layer is drawn.
+    const srcC = new Int32Array(cols), srcH = new Int32Array(H2), amp = new Float32Array(3), phase = new Float32Array(3), rip = new Float32Array(cols);
+    function drawScene(s, t, cz, kF) {
+      const drift = CLOUD * t;
+      for (let c = 0; c < cols; c++) srcC[c] = Math.max(0, Math.min(cols - 1, Math.floor(colOf(ROOT[0] + (Xc[c] - ROOT[0]) / kF))));
+      for (let h = 0; h < H2; h++) srcH[h] = Math.max(0, Math.min(H2 - 1, Math.floor(rowOf(HZ + (Yh[h] - HZ) / kF))));
+      const shore = rowOf(HZ + (FOOT - HZ) * kF); // the far shore's half row now
+      const waterline = HZ + LE * K, sunX = ROOT[0] + (sun[0] - ROOT[0]) * kF, beat = Math.floor(t * 3);
+      for (let h = 0; h < H2; h++) {
+        const sh = srcH[h], y = Yh[h], dist = wDist[h], foot = wFoot[h], Z = cz + dist, dy = y - HZ;
+        const near = clamp01(1 - (foot / WAVES[0][0]) * 1.6), deep = clamp01(dy / 0.5) ** 0.6;
+        for (let j = 0; j < 3; j++) { // each ripple's height in this half row (one too fine for it to show fades out) and its phase
+          const [lam, high] = WAVES[j], a = 1 - (foot / lam) * 1.6;
+          amp[j] = a > 0 ? high * a * a : 0; phase[j] = ((Z + RIPPLE * t) / lam) * 6.2832;
+        }
+        const shimmer = 1.6 * Math.sin(h * 1.3 + t * 5); // the tree's reflection wavers row by row
+        const mist = y > 0.4 && y < 0.56 ? 0.5 * smooth(0.4, 0.48, y) * smooth(0.56, 0.5, y) : 0; // haze lying at the foot of the mountains
+        if (h + 2 > shore) { // the ripples across this half row, worked out every other column
+          for (let c = 0; c < cols; c += 2) {
+            const X = ROOT[0] + (Xc[c] - ROOT[0]) * dist;
+            let lift = 0;
+            for (let j = 0; j < 3; j++) if (amp[j] > 0) lift += amp[j] * Math.sin(phase[j] + WAVES[j][3] * 6 * soft(X * WAVES[j][2], Z * WAVES[j][2] * 0.4 + j * 9.7));
+            if (near > 0) lift *= 0.4 + 1.1 * soft(X * 6 + 3, Z * 20);
+            rip[c] = lift;
+          }
+          for (let c = 1; c < cols; c += 2) rip[c] = c + 1 < cols ? (rip[c - 1] + rip[c + 1]) / 2 : rip[c - 1];
+        }
+        for (let c = 0; c < cols; c++) {
+          const p = h * cols + c, q = sh * cols + srcC[c], kind = fKind[q];
+          if (kind !== LAKE && h < shore + 1) { // the far layer
+            C[0] = fR[q]; C[1] = fG[q]; C[2] = fB[q];
+            if (kind <= SNOWK && sh < cH) { // drifting cloud
+              const j = Math.floor((Xc[srcC[c]] - drift - X0t) * FW), i = sh * TW + Math.max(0, Math.min(TW - 1, j)), d = cloudD[i];
+              if (d > 0) blend(C, tint(CLOUD_S, cloudL[i], D), smooth(0, 0.5, d));
             }
-            bold[i] = 0;
-          } else if (d > 0.95) glyph[i] = 32;
+            if (mist > 0 && kind <= HILL && kind !== SKY) blend(C, HAZE, mist * smooth(0.4, 0.8, soft(Xc[c] * 2.5 - t * MIST * 2.5, y * 12)));
+            RC[p] = C[0]; GC[p] = C[1]; BC[p] = C[2];
+            continue;
+          }
+          // the lake: ripples rolling toward the camera
+          const X = ROOT[0] + (Xc[c] - ROOT[0]) * dist;
+          const lift = (wave[p] = rip[c]);
+          // the island
+          const ix = X - ROOT[0], iz = cz + dist - 1, rho = Math.abs(ix) < ISLE * 1.5 && Math.abs(iz) < ISLE * 1.5 ? Math.sqrt(ix * ix + iz * iz) : 9, edge = rho < ISLE * 1.5 ? edgeAt(Math.atan2(iz, ix)) : 0;
+          if (rho < edge) {
+            const patch = soft(4 + ix * 14, 4 + iz * 14), shadow = ((ix - 0.1) / 0.24) ** 2 + ((iz + 0.06) / 0.14) ** 2 < 1;
+            if (rho > edge * 0.86) tint(SAND_S, (iz < 0 ? 0.5 : 0.75) + 0.25 * (patch - 0.5) - (rho > edge * 0.95 && iz < 0 ? 0.35 : 0), C); // the front of the rim is its bank
+            else tint(GRASS_S, 0.5 + 0.35 * (patch - 0.5) - (shadow ? 0.34 : 0) + 0.12 * smooth(0, ISLE, -ix) - 0.12 * smooth(0, ISLE, ix), C);
+            RC[p] = C[0]; GC[p] = C[1]; BC[p] = C[2]; wave[p] = 9; // marks island
+            continue;
+          }
+          // the water: deep near the camera, pale far off where it mirrors the sky
+          tint(LAKE_S, 1 - deep * 0.85 + 0.16 * lift, C);
+          const sm = 2 * shore - h + lift * 3 * (1 - near * 0.5), mh = Math.floor(sm), mc = Math.max(0, Math.min(cols - 1, c + Math.round(lift * 2)));
+          if (mh >= 0 && mh < H2) { // the far shore mirrored, broken by the ripples
+            const m = srcH[mh] * cols + srcC[mc], mk = fKind[m];
+            D[0] = fR[m]; D[1] = fG[m]; D[2] = fB[m];
+            if (mk === WOOD || mk === MEAD) blend(C, blend(shade(D, 0.75), TEAL_S[1], 0.3), 0.7 * (1 - deep * 0.6));
+            else if (mk !== LAKE) blend(C, D, 0.35 * (1 - deep));
+          }
+          const th = Math.floor(2 * rowOf(waterline) - h - lift * 3), tc = Math.max(0, Math.min(cols - 1, c + Math.round(lift * 4 + shimmer)));
+          if (th >= 0 && th < H2 && tA[th * cols + tc]) { // the tree mirrored, broken by the ripples
+            const m = th * cols + tc;
+            D[0] = tR[m]; D[1] = tG[m]; D[2] = tB[m];
+            blend(C, shade(D, 0.85), (0.42 - 0.2 * Math.abs(lift)) * (1 - smooth(0.1, 0.45, (h - rowOf(waterline)) / FH)));
+          }
+          if (rho < edge * 1.35) blend(C, TEAL_S[3], 0.45 * smooth(edge * 1.35, edge, rho)); // shallows round the island
+          const off = Math.abs(Xc[c] - sunX) / (0.012 + dy * 0.12); // across the sun's path on the water
+          if (off < 1 && lift > 0.1 && hash(c, h * 7 + beat) < 0.5 * (1 - off)) blend(C, WHITE, 0.6); // its glitter
+          RC[p] = C[0]; GC[p] = C[1]; BC[p] = C[2];
+        }
+      }
+      // the scene's glyphs, where a whole cell is one thing
+      for (let r = 0; r < rows; r++) {
+        const a = 2 * r * cols, b = a + cols;
+        for (let c = 0; c < cols; c++) {
+          const sa = srcH[2 * r], sb = srcH[2 * r + 1], i = r * cols + c;
+          if (fKind[sb * cols + srcC[c]] !== LAKE && 2 * r + 1 < shore + 1) {
+            if (sa === sb - 1 || sa === sb) { const j = (sb >> 1) * cols + srcC[c]; if (fGlyph[j]) put(c, r, fGlyph[j], fInk[j]); }
+            continue;
+          }
+          const wa = wave[a + c], wb = wave[b + c];
+          if (wa === 9 && wb === 9) { // tufts and flowers on the island
+            const g = hash(c * 3 + 1, r + 900);
+            if (g < 0.22) put(c, r, g < 0.12 ? QUOTE : g < 0.17 ? COMMA : STAR, g < 0.17 ? inkOf(tint(GRASS_S, 0.15, C)) : inkOf(g < 0.19 ? GOLD : g < 0.205 ? WHITE : tint(BLOOM_S, 0.7, C)));
+            continue;
+          }
+          if (wa === 9 || wb === 9) continue;
+          const lift = (wa + wb) / 2;
+          C[0] = (RC[b + c] + RC[a + c]) / 2; C[1] = (GC[b + c] + GC[a + c]) / 2; C[2] = (BC[b + c] + BC[a + c]) / 2;
+          if (Math.abs(Xc[c] - sunX) < 0.012 + (Yh[b] - HZ) * 0.12 && hash(c, r * 31 + beat) < 0.25) put(c, r, hash(c, r + beat) < 0.4 ? STAR : HIGH, inkOf(WHITE));
+          else if (lift > 0.35 && soft(c * 1.6, r * 1.3 + Math.floor(t * 2)) > 0.66) put(c, r, WAVE, inkOf(blend(C, WHITE, 0.35)));
+          else if (wFoot[b] > 0.012 && hash(c * 7 + beat, r) < 0.03) put(c, r, DASH, inkOf(blend(C, WHITE, 0.3)));
+        }
+      }
+    }
+
+    // A petal: one half cell of pale pink (two on a very fine grid), or a
+    // tumbling mark, or a whole blossom.
+    const big = FH > 180;
+    function drawPetals(s, front) {
+      for (const p of petals) {
+        if (s <= p.t0) break;
+        if (p.front !== front) continue;
+        fly(p, s);
+        const c = Math.floor(sx(spot[0])), h = Math.floor(sy(spot[1]));
+        if (c < 0 || c >= cols || h < 0 || h >= H2) continue;
+        tint(BLOOM_S, front ? p.tone : p.tone - 0.15, C);
+        if (p.mark || p.whole) { put(c, h >> 1, (p.whole ? WHOLE : PETAL)[((s - p.t0) * 4 + p.phase) & 3], inkOf(p.whole ? tint(BLOOM_S, p.tone - 0.15, C) : C), p.whole ? 1 : 0); continue; }
+        const i = h * cols + c;
+        RC[i] = C[0]; GC[i] = C[1]; BC[i] = C[2];
+        if (big) { const j = (h ^ 1) * cols + c; RC[j] = C[0]; GC[j] = C[1]; BC[j] = C[2]; }
+      }
+    }
+
+    // In the gale more petals pour in from beyond the left, streaming right,
+    // each row at its own speed, thicker in the gusts.
+    function drawGale(s) {
+      const k = smooth(T.gust, T.hand + 0.4, s);
+      if (k <= 0) return;
+      const blown = carried(s);
+      for (let r = 0; r < rows; r++) {
+        const speed = 0.8 + 0.5 * hash(r, 11);
+        for (let c = 0; c < cols; c++) {
+          const x = Xc[c], gusts = smooth(0.4, 0.75, soft((x - blown * 0.8) * 1.6, Yh[2 * r] * 4 + 20)), slot = Math.floor((x - blown * speed) * FW * 0.6), g = hash(slot, r + 4096);
+          if (g > k * 0.2 * gusts || Math.floor((x - 1 / FW - blown * speed) * FW * 0.6) === slot) continue; // one petal to a slot, in its first column
+          tint(BLOOM_S, 0.7 + 0.28 * hash(slot, r), C);
+          if (g < k * 0.07) { put(c, r, g < k * 0.02 ? WHOLE[slot & 3] : PETAL[(slot + Math.floor(s * 6)) & 3], inkOf(C)); continue; }
+          const i = (2 * r + (g * 1000 & 1)) * cols + c;
+          RC[i] = C[0]; GC[i] = C[1]; BC[i] = C[2];
+        }
+      }
+    }
+
+    // The last band of petals: it blows in from beyond the left of the frame,
+    // its front bowed forward, petals racing ahead of it. Under its leading
+    // edge the picture is dragged along to the right; behind it the petals
+    // close up solid and the picture is gone; then they thin out, and what is
+    // left behind them is the page.
+    const DEEP = 0.8, yMid = (Yh[0] + Yh[H2 - 1]) / 2, yHalf = (Yh[H2 - 1] - Yh[0]) / 2;
+    const qs = new Float32Array(N); // how far behind the front edge each half cell is
+    const PALE = Array.from({ length: 6 }, (_, i) => inkOf(tint(BLOOM_S, 0.62 + i * 0.07, C)));
+    function drawHandover(s) {
+      const since = s - T.hand, front = lerp(Xc[0] - 0.05, Xc[cols - 1] + DEEP + 0.25, since / (T.end - T.hand));
+      for (let h = 0; h < H2; h++) {
+        const y = Yh[h], edge = front - 0.22 * ((y - yMid) / yHalf) ** 2, speed = 0.7 + 0.5 * hash(h, 3);
+        for (let c = cols - 1; c >= 0; c--) { // right to left, so the picture can be dragged from cells not yet touched
+          const p = h * cols + c, q0 = edge - Xc[c];
+          if (q0 < -0.06) { qs[p] = -1; continue; }
+          if (q0 > DEEP + 0.06) { qs[p] = q0; paint[p] = 0; continue; }
+          const q = (qs[p] = q0 + 0.12 * (soft(Xc[c] * 5 - s * 2, y * 6) - 0.5));
+          if (q <= 0) continue;
+          if (q > 0.26) paint[p] = 0;
+          else if (q > 0.04) { const from = c - Math.round((q - 0.04) ** 2 * FW * 1.6); if (from >= 0) paint[p] = paint[h * cols + from]; }
+          const dense = smooth(0, 0.14, q) * (1 - smooth(0.42, DEEP, q)), g = hash(Math.floor((Xc[c] - speed * since) * FW), h + 777);
+          if (g < dense * 0.45) paint[p] = PALE[(g * 97) % 6 | 0];
+        }
+      }
+      for (let r = 0; r < rows; r++) {
+        const speed = 0.9 + 0.6 * hash(r, 5);
+        for (let c = cols - 1; c >= 0; c--) {
+          const i = r * cols + c, q = qs[(2 * r + 1) * cols + c];
+          if (q <= 0) continue;
+          if (q > 0.26) glyph[i] = 32;
+          else if (q > 0.04) { const from = c - Math.round((q - 0.04) ** 2 * FW * 1.6); if (from >= 0) { glyph[i] = glyph[i - c + from]; ink[i] = ink[i - c + from]; bold[i] = bold[i - c + from]; } }
+          const cover = smooth(0.08, 0.24, q) * (1 - smooth(0.36, 0.62, q));
+          wash[i] = cover > 0.04 ? FLOOD + Math.max(1, Math.min(FL, Math.round(cover * FL))) : 0;
+          const dense = smooth(0, 0.14, q) * (1 - smooth(0.42, DEEP, q)), slot = Math.floor((Xc[c] - speed * since) * FW * 0.8), g = hash(slot, r + 999);
+          if (g < dense * 0.4) put(c, r, g < 0.12 ? WHOLE[slot & 3] : PETAL[(slot + Math.floor(s * 6)) & 3], PALE[((slot % 6) + 6) % 6], g < 0.06 ? 1 : 0);
         }
       }
     }
@@ -752,23 +807,34 @@ const PlumBlossom = (() => {
       cols, rows, palette: INK, glyph, ink, bold, paint, wash,
       render(t) { // t: seconds since the animation started
         glyph.fill(32); ink.fill(0); bold.fill(0); paint.fill(0); wash.fill(0);
-        if (t >= LENGTH) return this; // over: nothing is left on the page
-        const s = t * SPEED, g = growth(s); // s: where that is in the story
-        if (s < T.pink) { // once the pink is solid there is nothing behind it to draw
-          deep.fill(-Infinity);
-          drawScene(s); pose(g, s); drawTree(g, s);
-          for (let i = 0; i < mark.length; i++) if (mark[i] && glyph[i] === 32 && deep[i] === -Infinity) { glyph[i] = mark[i]; ink[i] = tint[i]; }
+        if (!(t < LENGTH)) return this; // over: nothing is left on the page
+        const s = Math.max(0, t) * SPEED, g = growth(s), cz = dolly(s); // s: where that is in the story
+        K = 1 / (1 - cz);
+        tA.fill(0); tGlyph.fill(32); owner.fill(-1);
+        pose(g, s, t); drawWood(g); drawClumps(s, t);
+        drawScene(s, t, cz, DF / (DF - cz));
+        drawPetals(s, false);
+        for (let p = 0; p < N; p++) if (tA[p]) { RC[p] = tR[p]; GC[p] = tG[p]; BC[p] = tB[p]; }
+        for (let r = 0, i = 0; r < rows; r++) for (let c = 0, a = 2 * r * cols; c < cols; c++, i++, a++) {
+          if (tGlyph[i] > 32) { glyph[i] = tGlyph[i]; ink[i] = tInk[i]; bold[i] = tBold[i]; }
+          else if (tA[a] || tA[a + cols]) glyph[i] = 32; // the tree hides the scene's glyphs behind it
         }
-        if (s > T.storm) drawGale(s);
+        drawPetals(s, true);
+        drawGale(s);
+        for (let p = 0; p < N; p++) { // every half cell onto the palette
+          const o = dither[p] * 14;
+          paint[p] = colourOf(RC[p] + o, GC[p] + o, BC[p] + o);
+        }
+        if (s > T.hand) drawHandover(s);
         return this;
       },
     };
   }
 
-  // Play it on the stage. Resolves when it has finished. `view: '3d'` plays
-  // the 3D view; `seed` grows a different tree; `freezeAt` holds one moment
-  // (in seconds) on screen instead of playing. Reduced motion holds the tree
-  // in bloom.
-  const film = { length: LENGTH, still: (T.breeze + 0.7) / SPEED, createScene };
+  // Play it on the stage. Resolves when it has finished. `seed` grows a
+  // different tree (and changes the clouds and the petals' flight);
+  // `freezeAt` holds one moment (in seconds) on screen instead of playing.
+  // Reduced motion holds the tree in full bloom as the breeze takes its first petals.
+  const film = { length: LENGTH, still: 6.4 / SPEED, createScene };
   return { play: (options) => AsciiStage.play(film, options), createScene };
 })();
