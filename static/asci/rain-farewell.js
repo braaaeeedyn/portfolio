@@ -338,20 +338,23 @@ const RainFarewell = (() => {
     // from the top of his head, in his heights. Seen from behind: long dark
     // hair, its upper part tied at the back of his head, hanging down his
     // back; layered robes with a sash; his arms hanging in wide sleeves. His
-    // left hand (on our left) holds the hilt of a broad saber whose blade
-    // points down toward the lower left corner. He never turns.
-    const HU = -0.158, HV = 0.455, BL = Math.hypot(-0.4 - HU, 0.725 - HV), BX = (-0.4 - HU) / BL, BY = (0.725 - HV) / BL; // his hand, and the way to the point
+    // left hand (on our left) hangs at his hip, its fist wrapped round the
+    // grip of a broad saber just above the guard. The blade runs on in a
+    // straight line from the grip, down and a little out toward the lower
+    // left corner, as a saber hangs from a loose arm; the pommel shows above
+    // the fist. He never turns.
+    const HU = -0.162, HV = 0.468, BL = 0.36, BX = -Math.sin(0.5), BY = Math.cos(0.5); // his fist, the blade's length from it, and the way to the point
     const HAIR = 1, TIE = 2, BODY = 3, SLEEVE = 4, BELT = 5, PALM = 6, FLAT = 7, SPINE = 8, GUARD = 9, EDGE = 10;
     const blade = (a) => 0.016 + 0.008 * a; // half the blade's breadth, a of the way from his hand to the point: a saber broadens toward its point
     const head = (low) => [0.068 + 0.03 * low, 0.071 - 0.008 * low]; // his head's middle and half height: lowered, it sinks and tips forward
     function man(u, v, s, low) {
       const pu = u - HU, pv = v - HV;
-      if (pu * pu + pv * pv < 0.024 ** 2 || (u + HU) ** 2 + pv * pv < 0.021 ** 2) return PALM; // his hands
-      const a = (pu * BX + pv * BY) / BL, b = pv * BX - pu * BY; // along the blade from his hand (0) to the point (1), and across it toward its edge
-      if (a > -0.12 && a < 1) {
+      const a = (pu * BX + pv * BY) / BL, b = pv * BX - pu * BY; // along the blade from his fist (0) to the point (1), and across it toward its edge
+      if (((a * BL) / 0.027) ** 2 + (b / 0.021) ** 2 < 1 || (u + HU) ** 2 + (v - 0.455) ** 2 < 0.021 ** 2) return PALM; // his fist round the grip, and his empty hand
+      if (a > -0.13 && a < 1) {
         const w = blade(a), fore = a < 0.86 ? w : w * Math.max(0, 1 - ((a - 0.86) / 0.14) ** 1.4), aft = a < 0.78 ? w : w * Math.max(0, 1 - (a - 0.78) / 0.22); // the point: the edge curves in to it, the back is cut
-        if (a > 0.07 && b < fore && b > -aft) return b > fore - 0.011 ? EDGE : b < -aft + 0.007 ? SPINE : FLAT;
-        if (a > 0.045 && a <= 0.07 ? Math.abs(b) < w + 0.01 : a <= 0.045 && Math.abs(b) < 0.01) return GUARD; // the guard, and the dark grip above his hand
+        if (a > 0.105 && b < fore && b > -aft) return b > fore - 0.011 ? EDGE : b < -aft + 0.007 ? SPINE : FLAT;
+        if (a > 0.07 && a <= 0.105 ? Math.abs(b) < w + 0.012 : a <= 0 && Math.abs(b) < 0.011) return GUARD; // the guard below his fist, and the dark grip and pommel above it
       }
       const [hy, ry] = head(low);
       if ((u / 0.057) ** 2 + ((v - hy) / ry) ** 2 < 1) return Math.abs(u) < 0.02 && Math.abs(v - hy - 0.01) < 0.009 ? TIE : HAIR;
@@ -445,7 +448,7 @@ const RainFarewell = (() => {
           else if (what === BODY) paint[p] = rim ? COAT + 2 : v < 0.19 ? COAT + 3 : (v > 0.42 && Math.sin(u * 75 + 2 * Math.sin(v * 9)) > 0.72) || (Math.abs(u) < 0.007 && v > 0.5) ? COAT : COAT + 1;
           else if (what === SLEEVE) paint[p] = rim || v < 0.22 ? COAT + 4 : Math.sin((Math.abs(u) * 0.4 + v) * 55) > 0.8 ? COAT + 1 : COAT + 2;
           else if (what === BELT) paint[p] = v > 0.4 ? COAT : SASH;
-          else if (what === PALM) paint[p] = v < HV - 0.008 ? HAND : HAND + 1;
+          else if (what === PALM) paint[p] = v < (u < 0 ? HV : 0.455) - 0.008 ? HAND : HAND + 1; // lit above, shaded below
           else paint[p] = what === EDGE ? STEEL + 2 : what === FLAT ? STEEL + 1 : STEEL;
         }
       }
