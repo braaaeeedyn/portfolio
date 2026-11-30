@@ -184,20 +184,23 @@ const CraneFlute = (() => {
   const HEAD = [0.404, 0.31], MOUTH = [0.437, 0.325]; // the middle of his head, and his lips, where the flute is
   // His head is too small for shapes to draw it, so it is placed by hand, one
   // character to a half cell where the painting is 120 half rows tall, facing
-  // right: the dark topknot (K), white hair (H) with grey in it (h), his face
-  // (F) and eye (E), and the long white beard (W) with grey strands (w),
-  // which the wind bends below his chin. M is his lips.
+  // right: the dark topknot (K), white hair (H) with grey in it (h), and the
+  // long white beard (W) with grey strands (w), which the wind bends below
+  // his chin. M is his lips. His face is left vague, as in the other films: a
+  // pale shape (F), shaded toward his hair and over his cheek (f), with no
+  // line round it, no nose but a soft bump in the profile (f again), and his
+  // eye its one mark: at E it is painted as face, and the eye laid on it after.
   const PORTRAIT = [
     '...KK........',
     '..KKKK.......',
-    '..hHHHHF.....',
-    '.hHHHHHFFF...',
-    '.HHHHHHFFFF..',
-    'hHHhHHHFFEF..',
-    'hHHHHHHFFFF..',
-    'hHHHhHHFFFFFF',
-    'hHHHHHWWFFF..',
-    '.hHHHWWWWWF..',
+    '..hHHHHfF....',
+    '.hHHHHHfFFF..',
+    '.HHHHHHfFFFF.',
+    'hHHhHHHfFFEF.',
+    'hHHHHHHfFFFF.',
+    'hHHHhHHfFFFFf',
+    'hHHHHHWWfFFF.',
+    '.hHHHWWWWWFF.',
     '.hHHWWWWWWWM.',
     '..hWWWWWWWW..',
     '..WWWWwWWW...',
@@ -207,7 +210,8 @@ const CraneFlute = (() => {
     '....WWW......',
     '.....W.......',
   ];
-  const INKS = { K: [0.2, 0, 2], H: [0.9, 1, 1], h: [0.76, 1, 1], F: [0.78, 0, 1], E: [0.14, 0, 2], W: [1, 1, 1], w: [0.86, 1, 1], M: [1, 1, 1] }; // lightness, whiteness, and whether it is pale (1) or dark (2)
+  const INKS = { K: [0.2, 0, 2], H: [0.9, 1, 1], h: [0.76, 1, 1], F: [1, 0, 4], f: [0.96, 0, 4], E: [1, 0, 4], W: [1, 1, 1], w: [0.86, 1, 1], M: [1, 1, 1] }; // lightness, whiteness, and whether it is pale (1), dark (2), or pale and never outlined (4)
+  const ARMS = [0.78, 0, 1]; // his bare forearms
   const spot = (ch) => { const j = PORTRAIT.findIndex((r) => r.includes(ch)); return [PORTRAIT[j].indexOf(ch), j]; };
   const LIPS = spot('M'), EYE = spot('E');
   const FLUTE = 0.11, RISE = 4, TILT = 9;   // its length; how many degrees it rises to the right, and how many more from T.climb
@@ -679,7 +683,7 @@ const CraneFlute = (() => {
       dy: -0.006 + 0.0045 * j, len: R(0.13, 0.24), fall: R(0.03, 0.13) * (0.5 + j / 14), amp: R(0.008, 0.016), phase: R(0, 6.28), L: R(0.62, 0.78),
     }));
     const ribbons = RIBBONS.map((r) => [...r, R(0, 6.28)]);
-    const body = new Uint8Array(N); // what of him each half cell shows: nothing, something pale (1), something dark (2), his outline (3)
+    const body = new Uint8Array(N); // what of him each half cell shows: nothing, something pale (1), something dark (2), his outline (3), his face (4)
     const [bc0, bh0] = fig(0.32, 0.25), [bc1, bh1] = fig(0.57, 0.535);
     const box = [Math.max(1, Math.floor(bc0)), Math.max(1, Math.floor(bh0)), Math.min(cols - 2, Math.ceil(bc1)), Math.min(H2 - 2, Math.ceil(bh1))]; // where his outline can be
     function drawMan(s, t) {
@@ -731,7 +735,7 @@ const CraneFlute = (() => {
       const rise = RISE + TILT * smooth(T.climb, T.climb + 1.6, s), fa = rise * DEG;
       const mx = MOUTH[0] + hx - HEAD[0], my = MOUTH[1] + hy - HEAD[1], ex = mx + Math.cos(fa) * FLUTE, ey = my - Math.sin(fa) * FLUTE;
       const hand = (j) => [lerp(mx, ex, HANDS[j]), lerp(my, ey, HANDS[j])];
-      for (const j of [1, 0]) { const [x, y] = hand(j); stroke([ELBOWS[j], [x - 0.002, y + 0.006]], 0.004, part(...INKS.F)); }
+      for (const j of [1, 0]) { const [x, y] = hand(j); stroke([ELBOWS[j], [x - 0.002, y + 0.006]], 0.004, part(...ARMS)); }
       const sc = ph / 120, [mc, mh] = fig(mx, my), bend = sc * (0.9 + 0.7 * Math.sin(2 * Math.PI * WAVE * 0.7 * t));
       for (let j = 0; j < PORTRAIT.length; j++) {
         const row = PORTRAIT[j], off = j > LIPS[1] + 1 ? Math.round(bend * ((j - LIPS[1] - 1) / (PORTRAIT.length - LIPS[1] - 2)) ** 1.5) : 0; // the beard bent by the wind
@@ -742,13 +746,14 @@ const CraneFlute = (() => {
           for (let h = Math.max(0, Math.ceil(ya - 0.5)); h + 0.5 < ya + sc && h < H2; h++) for (let c = Math.max(0, Math.ceil(xa - 0.5)); c + 0.5 < xa + sc && c < cols; c++) part(...ink_)(h * cols + c);
         }
       }
-      part(...INKS.E)(Math.floor(mh + (EYE[1] - LIPS[1]) * sc) * cols + Math.floor(mc + (EYE[0] - LIPS[0]) * sc)); // his eye, even where the head is drawn smaller
+      const eh = Math.floor(mh + (EYE[1] - LIPS[1]) * sc), ec = Math.floor(mc + (EYE[0] - LIPS[0]) * sc);
+      part(0.14, 0, 2)(eh * cols + ec - (body[eh * cols + ec + 1] === 4 ? 0 : 1)); // his eye, one dark half cell even where the head is drawn smaller, with his face always in front of it
       // The flute, dark bamboo with paler joints, and his hands on it.
       const [ac, ah] = fig(mx, my), [bc, bh] = fig(ex, ey), fr = Math.max(0.6, figR(0.0042));
       capsule(ac, ah, bc, bh, fr, fr, (p, c) => { const u = ((c + 0.5 - ac) / (bc - ac || 1)) * 5; part(Math.abs(u - Math.round(u)) < 0.07 ? 0.45 : 0.12, 0, 2)(p); }); // its joints every fifth of its length
       capsule(ac, ah, bc, bh, fr + 1, fr + 1, (p) => { if (!body[p] && lum[p] < 0.45) { lum[p] = 0.86; chroma[p] = 0; fix[p] = 0; lay[p] = MAN; body[p] = 3; } }); // paper left round it where it crosses something dark
       for (let j = 0; j < 2; j++) { const [x, y] = hand(j); stroke([[x - 0.003, y + 0.001], [x + 0.002, y + 0.001]], 0.0058, part(0.64, 0)); } // his hands on it
-      // Grey ink round what is pale in him, where it meets anything lighter than ink.
+      // Grey ink round what is pale in him, where it meets anything lighter than ink; never round his face.
       const [c0, h0, c1, h1] = box;
       for (let h = h0; h <= h1; h++) for (let c = c0, p = h * cols + c0; c <= c1; c++, p++) {
         if (body[p] || lum[p] < 0.5 || lay[p] === STREAMING) continue;
