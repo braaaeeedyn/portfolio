@@ -17,13 +17,19 @@
  * grows from a dark slope at the bottom right. Mist hangs between everything
  * and drifts right, the nearest fastest.
  *
- * Everything flows and sways for a moment; then the camera glides up the
- * stairs toward the gate at an even pace. The waterfall and the pine leave
- * through the bottom of the frame, the cliff and the tree slide outward, a
- * thin bank of mist crosses the stairs and veils the gate for a moment, and
- * the camera stops before the boulder with the temple half as large again.
- * Then the valley mist rises over everything, the roofs last, and thins
- * away to the page. Five seconds (LENGTH, below).
+ * Everything flows and sways while a pilgrim in a wide hat and a straw
+ * cape climbs the stairs from the mist at their foot, a staff in hand; then
+ * the camera follows it up the stairs toward the gate at an even pace. The
+ * bell in the pavilion on the mesa tolls: a glint, and rings of pale light
+ * run out from it through the mist, which trembles as they pass, and as
+ * they reach the tree on the right a flock of birds bursts from it and
+ * climbs away over the temple. The waterfall and the pine leave through the
+ * bottom of the frame, the cliff and the tree slide outward, and a thin
+ * bank of mist crosses the stairs and veils the gate for a moment. The
+ * pilgrim comes to the gate and stands under it as the camera stops before
+ * the boulder, the temple half as large again, and bows as the bell tolls
+ * once more. Then the valley mist rises over everything, the roofs last,
+ * and thins away to the page. Five seconds (LENGTH, below).
  *
  * The painting is set out in the reference image's own pixels: x across, y
  * down, 760 by 1280. A tall screen shows all of it; a wide one comes closer
@@ -42,11 +48,16 @@ const TempleStairs = (() => {
   'use strict';
   const { code, clamp01, lerp, smooth, mulberry32, hash, noise } = AsciiStage;
 
-  // The story's timeline, in the seconds of the user's description.
+  // The story's timeline, in the seconds of the user's description. The
+  // pilgrim, the bell and the birds are the user's later wish for more to
+  // happen; the pilgrim climbs from the start.
   const T = {
-    move: 1.6,   // the camera sets off up the stairs (the description has 2.0: its calm is shortened to give the handover time)
+    move: 1.6,   // the camera sets off up the stairs behind the pilgrim (the description has 2.0: its calm is shortened to give the handover time)
+    bell: 2.8,   // the bell tolls; the birds leave the tree as its rings reach them
     bank: 4.6,   // a thin bank of mist is over the gate (the description's 5.0, three seconds into the move as there)
+    top: 8.0,    // the pilgrim comes to the gate, three steps below it, and stops
     stop: 8.6,   // the camera stops, the temple half as large again (the description's 9.0)
+    bow: 8.8,    // the pilgrim bows to the gate, and the bell tolls again
     rise: 9.6,   // the valley mist thickens and rises over everything, the roofs last
     thin: 10.35, // then thins away to the page
     end: 11.2,
@@ -131,8 +142,9 @@ const TempleStairs = (() => {
   const MISTC = [214, 223, 229], WHITE = [233, 239, 242], HAZE = [222, 230, 235]; // mist; falling water and the thickest mist; the haze low in the valley
   const MOSS = [52, 76, 64];
 
-  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, STAR, QUOTE, COLON, SEMI, EQ, BANG, VEE] = code("|/\\_-'`,.~*\":;=!v");
+  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, STAR, QUOTE, COLON, SEMI, EQ, BANG, VEE, CARET, OPEN, CLOSE] = code("|/\\_-'`,.~*\":;=!v^()");
   const FALLING = [BAR, COLON, BAR, HIGH, BAR, DOT, BANG, COLON]; // water falling: the pattern runs down it
+  const WINGS = [[BACK, VEE, SLASH], [DASH, VEE, DASH], [SLASH, CARET, BACK]], LONE = [VEE, DASH, CARET]; // a bird, its wings up, level and down; one too small for three strokes
 
   // A line too thin to fill cells, drawn in slashes, bars and dashes chosen by
   // where it crosses each cell, as the plum blossom draws its twigs. Columns
@@ -223,6 +235,38 @@ const TempleStairs = (() => {
   const BX = GX, BY = 767, BW = 10, BL = 80, BTIP = 15;
   // The pavilion on the mesa: its middle, and its two roofs as the hall's.
   const PX = 510, PAVILION = [[437, 450, 25, 7], [454, 468, 35, 8]];
+  // The bell hangs in the pavilion's lower storey. Each toll, [when, how
+  // strong], flashes there and sends rings of pale light out from it through
+  // the mist, a crest and two fainter ones behind it, spreading RING_SPEED
+  // image pixels a story second at the mesa's distance.
+  const BELL = [PX, 476], TOLLS = [[T.bell, 1], [T.bow, 0.7]], RING_SPEED = 280, CRESTS = [[0, 1], [0.32, 0.6], [0.64, 0.35]]; // [story seconds behind the first, how strong]
+  const RING_FAR = 420; // image pixels out from the bell, where the drawn rings have faded away
+
+  // The pilgrim: how far off it is at each moment of the story, in the units
+  // of depth above. It climbs a step every STRIDE, pushing up with each, from
+  // the foot of the stairs in the mist to three steps below the gate, and
+  // then stands. Across (image x at the start) it keeps up the left side of
+  // the stairs, clear of the boulder, and once above the boulder crosses to
+  // the middle, so that it ends framed by the gate's pillars. WALKER is its
+  // height in image pixels at the gate's distance: larger than life beside
+  // the gate, so that it reads on a phone.
+  const CLIMB = [67, 92.5], STRIDE = T.top / 11, WALKER = 48;
+  const climbed = (s) => {
+    const a = clamp01(s / T.top);
+    return lerp(CLIMB[0], CLIMB[1], a) - (a < 1 ? 0.23 * Math.sin((2 * Math.PI * s) / STRIDE) : 0);
+  };
+  const across = (D) => 352 + 84 * smooth(87.5, CLIMB[1], D);
+
+  // The birds the first toll startles out of the tree on the right: [across
+  // and down in its crown, story seconds after the toll it leaves (as the
+  // first ring reaches it, give or take), how fast it flies left, up and
+  // away (image pixels, and depth, a story second)]. Fixed, so that every
+  // seed tells the same story.
+  const BIRDS = Array.from({ length: 13 }, (_, i) => {
+    const x = 580 + 300 * ((i * 0.618) % 1), y = 680 + 70 * hash(i, 2);
+    return [x, y, Math.hypot(x - BELL[0], y - BELL[1]) / RING_SPEED + 0.12 * hash(i, 3), 20 + 150 * hash(i, 4), 110 + 100 * hash(i, 5), 6 + 14 * hash(i, 6)];
+  });
+  const FLAP = 5.5, SPAN = 16; // wingbeats a second on screen; a bird's wingspan, image pixels at the gate's distance
 
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const H2 = rows * 2, N = cols * H2, cells = cols * rows;
@@ -634,7 +678,13 @@ const TempleStairs = (() => {
     // sheet's id, or one of the drawn things below, which come after them),
     // and how much mist lies in front of that.
     const CR = new Float32Array(N), CG = new Float32Array(N), CB = new Float32Array(N), MISTA = new Float32Array(N), OWN = new Uint8Array(N);
-    const GROUND = sheets.length + 1, HALLK = GROUND + 1, GATEK = GROUND + 2, WATER = GROUND + 3, CURTAIN = GROUND + 4;
+    const GROUND = sheets.length + 1, HALLK = GROUND + 1, GATEK = GROUND + 2, WATER = GROUND + 3, CURTAIN = GROUND + 4, WALKERK = GROUND + 5;
+    // How far off each of those is, for what is drawn among them (the
+    // pilgrim's staff, the birds, the bell's rings): the stairs counted as
+    // behind everything, the waterfalls as near.
+    const DEPTH = new Float32Array(WALKERK + 1);
+    for (const L of sheets) DEPTH[L.id] = L.D;
+    DEPTH[0] = DEPTH[GROUND] = Infinity; DEPTH[HALLK] = HALL; DEPTH[GATEK] = GATE; DEPTH[CURTAIN] = ledge.D;
 
     // Lay a sheet over the picture as the camera sees it now, grown k times
     // about the point it moves toward and read smoothly between its texels;
@@ -680,6 +730,68 @@ const TempleStairs = (() => {
       MISTA[p] += (1 - MISTA[p]) * a;
     };
 
+    // The bell's rings this frame: the flash in the pavilion, and each crest
+    // as [its radius and width in image pixels at the mesa's distance, how
+    // strong it is, which it is]; where the bell is on the screen, and half
+    // rows to an image pixel there. From them, how lit the air is (LIT;
+    // below 0 in the faint shade that trails each crest) and how hard the
+    // mist is pushed out (PUSH), by whole image pixels from the bell; and
+    // from those, over the box the rings reach, the same for each half cell
+    // (RING), with how far its mist is pushed, in texels of the mist's
+    // texture (RU, RV).
+    const REACH = Math.ceil(3 * RING_SPEED + 3 * (22 + 24 * 3)), LIT = new Float32Array(REACH), PUSH = new Float32Array(REACH);
+    const RING = new Float32Array(N), RU = new Float32Array(N), RV = new Float32Array(N);
+    const SHADE = [150, 162, 172], crests = [], bell = { c: 0, h: 0, per: 0, flash: 0 }, box = [0, 0, 0, 0];
+    let ringing = false;
+    function rings(s, z) {
+      crests.length = 0; bell.flash = 0;
+      TOLLS.forEach(([when, strong], n) => {
+        const e = s - when;
+        if (e <= 0 || e >= 3) return;
+        bell.flash += strong * 0.9 * Math.exp(-e / 0.3);
+        CRESTS.forEach(([lag, part], j) => {
+          const f = e - lag;
+          if (f > 0) crests.push([RING_SPEED * f, 22 + 24 * f, strong * part * Math.exp(-f / 1.6) * smooth(0, 0.25, f), 3 * n + j]); // brightening as it leaves the bell
+        });
+      });
+      ringing = bell.flash > 0.01 || crests.length > 0;
+      if (!ringing) return;
+      LIT.fill(0); PUSH.fill(0);
+      let reach = 100;
+      for (let d = 0; d < 100; d++) { PUSH[d] = bell.flash * Math.exp(-(((d + 0.5) / 34) ** 2)); LIT[d] = 0.35 * PUSH[d]; } // lit, but not so as to hide the pavilion
+      for (const [R, w, str] of crests) {
+        const hi = Math.min(REACH, Math.ceil(R + 3 * w));
+        reach = Math.max(reach, hi);
+        for (let d = Math.max(0, Math.floor(R - 5 * w)); d < hi; d++) {
+          const off = d + 0.5 - R, crest = 0.8 * str * Math.exp(-((off / w) ** 2));
+          LIT[d] += crest - 0.35 * str * Math.exp(-(((off + 1.8 * w) / w) ** 2)); PUSH[d] += crest;
+        }
+      }
+      const kM = grow(mesa.D, z), per = (bell.per = S * kM), bc = (bell.c = colAt(BELL[0], kM)), bh = (bell.h = rowAt(BELL[1], kM)), far = reach * per; // half rows
+      box[0] = Math.max(0, Math.floor(bh - far)); box[1] = Math.min(H2 - 1, Math.ceil(bh + far));
+      box[2] = Math.max(0, Math.floor(bc - q * far)); box[3] = Math.min(cols - 1, Math.ceil(bc + q * far));
+      RING.fill(0); RU.fill(0); RV.fill(0);
+      for (let r = box[0]; r <= box[1]; r++) {
+        const dy = r + 0.5 - bh;
+        for (let c = box[2], p = r * cols + c; c <= box[3]; c++, p++) {
+          const dx = (c + 0.5 - bc) / q, h = Math.sqrt(dx * dx + dy * dy), d = Math.floor(h / per); // half rows and image pixels from the bell
+          if (d >= reach) continue;
+          RING[p] = LIT[d];
+          const push = h > 0.5 ? (1.2 * PUSH[d]) / h : 0;
+          RU[p] = push * dx; RV[p] = push * dy;
+        }
+      }
+    }
+    // Their light over the picture, strongest where it falls on mist, and the
+    // faint shade behind each crest.
+    function glow() {
+      for (let r = box[0]; r <= box[1]; r++) for (let p = r * cols + box[2], e = r * cols + box[3]; p <= e; p++) {
+        const a = RING[p];
+        if (a > 0.01) veil(p, WHITE[0], WHITE[1], WHITE[2], Math.min(0.8, a * (0.5 + 0.5 * MISTA[p])));
+        else if (a < -0.01) veil(p, SHADE[0], SHADE[1], SHADE[2], Math.min(0.3, -a));
+      }
+    }
+
     // Mist, in bands at their own distances: [how far off, the top, the
     // thickest and the foot of its band (image rows), how thick it is there,
     // how fast it drifts right (image pixels a second), the size of its
@@ -695,7 +807,7 @@ const TempleStairs = (() => {
         if (amt <= 0) continue;
         const v = y / (grain * 0.45) + n * 37;
         for (let c = 0, p = r * cols; c < cols; c++, p++) {
-          const m = tex(u0 + c * du, v), a = amt * clamp01(1.9 * m - 0.45);
+          const m = ringing ? tex(u0 + c * du - RU[p], v - RV[p]) : tex(u0 + c * du, v), a = amt * clamp01(1.9 * m - 0.45);
           if (a < 0.01) continue;
           const l = light * m, keep = 1 - a;
           CR[p] = CR[p] * keep + (MISTC[0] + (WHITE[0] - MISTC[0]) * l) * a;
@@ -944,13 +1056,128 @@ const TempleStairs = (() => {
         }
       }
     }
-    // Wisps in the mist: the first two cells of a slot of five, drifting with it.
+    // Wisps in the mist: the first two cells of a slot of five, drifting with
+    // it. Where a ring of the bell crosses the mist they crowd, shivering.
     function wisps(t) {
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        const i = r * cols + c, p = (2 * r + 1) * cols + c, m = MISTA[p];
-        if (glyph[i] !== 32 || m < 0.3 || m > 0.85) continue;
-        const u = c - t * (1.5 + (r / rows) * 4), slot = Math.floor(u / 5);
-        if (u - slot * 5 < 2 && hash(slot, r * 7) < 0.08) { glyph[i] = WAVE; ink[i] = nearest(CR[p] + 14, CG[p] + 14, CB[p] + 12); }
+        const i = r * cols + c, p = (2 * r + 1) * cols + c, m = MISTA[p], ring = ringing && RING[p] > 0 ? RING[p] : 0;
+        if (glyph[i] !== 32 || m < 0.3 - 0.6 * ring || m > 0.85) continue;
+        const u = c - t * (1.5 + (r / rows) * 4) + (ring > 0.1 ? Math.round(Math.sin(t * 47 + r)) : 0), slot = Math.floor(u / 5), lift = 14 + 50 * ring;
+        if (u - slot * 5 < 2 && hash(slot, r * 7) < 0.08 + 1.4 * ring) { glyph[i] = WAVE; ink[i] = nearest(CR[p] + lift, CG[p] + lift, CB[p] + lift); }
+      }
+    }
+
+    // The pilgrim this frame: how far off it is, its middle column and the
+    // half row its feet stand on, columns and half rows to its height, how
+    // high its moving foot is and which foot that is, and how far it has
+    // bowed. It is never less than three half rows tall, so that it reads on
+    // a small screen.
+    const walker = { D: 0, c: 0, h: 0, wide: 0, tall: 0, lift: 0, lead: 1, bow: 0 };
+    function placeWalker(s, z) {
+      const D = climbed(s), k = grow(D, z), n = Math.min(s, T.top) / STRIDE;
+      walker.D = DEPTH[WALKERK] = D;
+      walker.c = colAt(across(D), k); walker.h = rowAt(GV + GC / D, k);
+      walker.tall = Math.max(3, ((WALKER * 100) / D) * k * S); walker.wide = walker.tall * q;
+      walker.lift = s < T.top ? Math.sin(Math.PI * (n % 1)) : 0; walker.lead = Math.floor(n) & 1 ? 1 : -1;
+      walker.bow = smooth(T.bow, T.bow + 0.3, s) * smooth(T.bow + 1.2, T.bow + 0.8, s);
+    }
+    // Seen from behind, so it has no face: the traveller of the ink
+    // paintings, a wide straw hat (a broad brim, a low crown) over a straw
+    // cape that flares like a bell, both dark against the stone, and its
+    // legs under the cape, the moving one lifted to the next step. u across
+    // and v up from its feet, in its heights; a bow folds it forward above
+    // the waist. At its size on a phone the brim and the crown are a half
+    // row each.
+    const HAT = 1, CAPE = 2, LEG = 3;
+    const WEAR = [null, [40, 48, 44], [27, 32, 37], [20, 24, 28]];
+    function walkerPart(u, v) {
+      if (v > 0.45) v = 0.45 + (v - 0.45) / (1 - 0.35 * walker.bow);
+      const a = Math.abs(u);
+      if (v >= 0.86) return v < 1 && a < 0.26 - 1.1 * (v - 0.86) ? HAT : 0;
+      if (v >= 0.75) return a < 0.44 ? HAT : 0;
+      if (v >= 0.08) return a < 0.17 + 0.11 * smooth(0.72, 0.12, v) ? CAPE : 0;
+      for (const side of [-1, 1]) if (Math.abs(u - 0.08 * side) < 0.05 && v >= (side === walker.lead ? 0.07 * walker.lift : 0)) return LEG;
+      return 0;
+    }
+    // Painted among the layers by how far off it is, each half cell tested at
+    // sixteen points so that it moves smoothly; the hat's crown and the
+    // cape's left side catch the light.
+    function walkerPaint() {
+      const { c: mid, h: feet, wide, tall } = walker;
+      const hA = Math.max(0, Math.floor(feet - tall)), hB = Math.min(H2 - 1, Math.floor(feet));
+      const cA = Math.max(0, Math.floor(mid - 0.45 * wide)), cB = Math.min(cols - 1, Math.floor(mid + 0.45 * wide));
+      for (let r = hA; r <= hB; r++) for (let c = cA; c <= cB; c++) {
+        let n = 0, R = 0, G = 0, B = 0;
+        for (let k = 0; k < 16; k++) {
+          const u = (c + 0.125 + 0.25 * (k & 3) - mid) / wide, v = (feet - r - 0.125 - 0.25 * (k >> 2)) / tall, what = walkerPart(u, v);
+          if (!what) continue;
+          const lit = what === HAT ? 26 * smooth(0.88, 0.98, v) : what === CAPE ? 12 * smooth(0, -0.15, u) : 0;
+          n++; R += WEAR[what][0] + lit; G += WEAR[what][1] + lit; B += WEAR[what][2] + lit;
+        }
+        if (n) over(r * cols + c, R / n, G / n, B / n, n / 16, WALKERK);
+      }
+    }
+    // A character drawn where nothing nearer than D is in front, paling into the mist.
+    const near = (D, R, G, B) => (c, r, g) => {
+      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+      const i = r * cols + c, pb = (2 * r + 1) * cols + c, v = 0.6 * MISTA[pb];
+      if (DEPTH[OWN[pb]] < D || v > 0.5) return;
+      glyph[i] = g; ink[i] = nearest(lerp(R, CR[pb], v), lerp(G, CG[pb], v), lerp(B, CB[pb], v)); bold[i] = 1;
+    };
+    // Its staff in ink, planted beside it, with no step's edge drawn across it.
+    function walkerMarks() {
+      const { c: mid, h: feet, wide, tall, D } = walker;
+      for (let r = Math.max(0, Math.floor((feet - tall) / 2)); r <= Math.min(rows - 1, Math.floor(feet / 2)); r++) {
+        for (let c = Math.max(0, Math.floor(mid - 0.45 * wide)); c <= Math.min(cols - 1, Math.floor(mid + 0.45 * wide)); c++) {
+          if (OWN[2 * r * cols + c] === WALKERK || OWN[(2 * r + 1) * cols + c] === WALKERK) glyph[r * cols + c] = 32;
+        }
+      }
+      line(mid - (0.36 + 0.05 * walker.lift) * wide, feet / 2, mid - 0.3 * wide, (feet - 1.08 * tall) / 2, near(D, 18, 22, 26));
+    }
+
+    // The crests drawn as well, so that a toll reads on a small screen: broken
+    // rings of pale strokes in the air about the pavilion, each stroke from
+    // the way the ring runs there (- along the top and bottom, ( ) at the
+    // sides, / \ between), with gaps that stay in place for all of one
+    // crest's life. They fade out as they leave the mesa (by RING_FAR) and as
+    // the valley mist rises, and cross nothing nearer than the mesa; the mist
+    // in front pales them. A glint at the bell as it is struck.
+    function ringMarks(s) {
+      const rising = 1 - smooth(T.rise, T.thin, s);
+      const mark = (c, r, g, lift) => {
+        if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+        const i = r * cols + c, pb = (2 * r + 1) * cols + c, v = 0.6 * MISTA[pb];
+        if (OWN[pb] === GROUND || DEPTH[OWN[pb]] < mesa.D || v > 0.5) return;
+        const a = lift * (1 - v);
+        glyph[i] = g; bold[i] = 0; ink[i] = nearest(lerp(CR[pb], WHITE[0], a), lerp(CG[pb], WHITE[1], a), lerp(CB[pb], WHITE[2], a));
+      };
+      for (const [R, , str, id] of crests) {
+        const rad = R * bell.per, lift = rising * Math.min(1, 0.35 + 0.8 * str) * smooth(RING_FAR, 0.6 * RING_FAR, R);
+        if (str < 0.12 || rad < 2 || lift < 0.05) continue;
+        const n = Math.ceil(4 * Math.PI * rad * Math.max(1, q));
+        for (let k = 0; k < n; k++) {
+          const a = (2 * Math.PI * k) / n, sa = Math.sin(a), ca = Math.cos(a);
+          if (hash(Math.floor((14 * k) / n), id) < 0.3) continue;
+          const g = Math.abs(sa) > 0.92 ? DASH : Math.abs(ca) > 0.92 ? (ca > 0 ? CLOSE : OPEN) : sa * ca > 0 ? SLASH : BACK;
+          mark(Math.floor(bell.c + q * rad * ca), Math.floor((bell.h + rad * sa) / 2), g, lift);
+        }
+      }
+      if (bell.flash > 0.3) mark(Math.floor(bell.c), Math.floor(bell.h / 2), STAR, 1);
+    }
+
+    // The birds the first toll startles from the tree: each leaves the crown as
+    // the ring reaches it and climbs away up and to the left over the temple,
+    // drawing off into the distance. A stroke each, its wings beating (v, -,
+    // ^); three strokes once one is near enough to span them.
+    function birds(s, z, t) {
+      for (let i = 0; i < BIRDS.length; i++) {
+        const [x0, y0, after, vx, vy, vd] = BIRDS[i], a = s - T.bell - after;
+        if (a <= 0) continue;
+        const D = 84 + vd * a, k = grow(D, z), c = colAt(x0 - vx * a - 10 * a * a, k), r = rowAt(y0 - vy * a + 14 * a * a + 7 * Math.sin(a * 5 + i), k) / 2;
+        const span = ((SPAN * 100) / (D - z)) * SX, beat = Math.sin(2 * Math.PI * (FLAP * t + i * 0.37)), pen = near(D, 22, 26, 30);
+        const pose = beat > 0.3 ? 0 : beat < -0.3 ? 2 : 1, w = WINGS[pose], cc = Math.floor(c), rr = Math.floor(r);
+        if (span < 1.2) pen(cc, rr, LONE[pose]);
+        else { pen(cc - 1, rr, w[0]); pen(cc, rr, w[1]); pen(cc + 1, rr, w[2]); }
       }
     }
 
@@ -997,16 +1224,26 @@ const TempleStairs = (() => {
         const s = t * SPEED, z = travel(s); // where that is in the story, and how far the camera has come
         CR.fill(0); CG.fill(0); CB.fill(0); MISTA.fill(0); OWN.fill(0);
         for (const L of sheets) L.k = grow(L.D, z);
+        placeWalker(s, z); rings(s, z);
+        const wd = walker.D; // the pilgrim is painted between the layers it stands between
         lay(back, t); lay(peak, t); mist(0, z, t);
         lay(mesa, t); thinFalls(mesa, t); mist(1, z, t);
-        ground(z); temple(z, t); bank(s, z); mist(2, z, t);
-        lay(tree, t); lay(cliff, t); thinFalls(cliff, t); lay(veg, t); lay(boulder, t); mist(3, z, t);
+        ground(z); temple(z, t);
+        if (wd >= BANK) walkerPaint();
+        bank(s, z);
+        if (wd < BANK && wd >= MISTS[2][0]) walkerPaint();
+        mist(2, z, t);
+        if (wd < MISTS[2][0] && wd >= boulder.D) walkerPaint();
+        lay(tree, t); lay(cliff, t); thinFalls(cliff, t); lay(veg, t); lay(boulder, t);
+        if (wd < boulder.D) walkerPaint();
+        mist(3, z, t);
         lay(lltree, t); lay(ledge, t); thinFalls(ledge, t); curtain(ledge.k, t); mist(4, z, t); lay(pine, t);
+        if (ringing) glow();
         if (s > T.rise) rise(s, t);
-        marks(t); templeMarks(z, t); stepMarks(z);
+        marks(t); templeMarks(z, t); stepMarks(z); walkerMarks();
         branches(tree, TREE_INK, t, 70, 78, 80); branches(lltree, LL_B.slice(0, 1), t, 26, 30, 32); branches(pine, PINE_B, t, 14, 17, 19);
         fallMarks(WATER, cliff.k, cliff.falls, t); fallMarks(WATER, mesa.k, mesa.falls, t); fallMarks(WATER, ledge.k, ledge.falls, t); curtainMarks(ledge.k, t);
-        sprayMarks(ledge.k, t); wisps(t);
+        sprayMarks(ledge.k, t); if (ringing) ringMarks(s); birds(s, z, t); wisps(t);
         for (let p = 0; p < N; p++) { const d = DITHER[p]; paint[p] = nearest(CR[p] + d, CG[p] + d, CB[p] + d); }
         if (s > T.thin) thin(s, t);
         return this;
