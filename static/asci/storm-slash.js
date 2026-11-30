@@ -27,8 +27,10 @@ const StormSlash = (() => {
   // The story's timeline, in seconds at the pace it was written.
   const T = {
     gather: 2.0, // he bends his knees, draws his open hand in and turns the blade edge up
-    slash: 3.5,  // the cut, from low on the left...
-    high: 4.0,   // ...to the sword held high; the wind drops dead
+    slash: 3.45, // the cut leaves the wind-up...
+    strike: 3.6, // ...and is through its target in a few frames; the wind drops dead
+    through: 4.3, // the follow-through slows to a stop, a little past the final pose
+    settle: 4.75, // and he settles into it, the sword held high
     split: 5.0,  // the clouds split along the line of the cut
     wind: 8.0,   // the wind comes back, gently
     light: 10.0, // the light in the gap takes the frame
@@ -57,7 +59,7 @@ const StormSlash = (() => {
   // How hard the wind blows at story time s: a gusting gale from the right, dead calm
   // from the end of the cut, then a gentle breeze.
   const wind = (s) => (s < T.split
-    ? (1 + 0.22 * Math.sin(s * 2.3 + 0.4) + 0.12 * Math.sin(s * 5.7 + 1.1)) * (1 - smooth(T.high, T.high + 0.12, s))
+    ? (1 + 0.22 * Math.sin(s * 2.3 + 0.4) + 0.12 * Math.sin(s * 5.7 + 1.1)) * (1 - smooth(T.strike, T.strike + 0.12, s))
     : 0.32 * smooth(T.wind, T.wind + 1.4, s) * (1 + 0.25 * Math.sin(s * 1.9)));
   // How far the wind has carried things by time s (tabulated): whatever it blows moves in
   // step with it, and stops dead when it does. Before the film the gale was already blowing.
@@ -69,36 +71,67 @@ const StormSlash = (() => {
     return lerp(CARRIED[i], CARRIED[i + 1], k - i);
   };
   // How far his hair and clothes stream out on the wind (1) rather than hang (0).
-  const blow = (s) => (s < T.wind ? 1 - smooth(T.high, T.high + 0.3, s) : 0.4 * smooth(T.wind, T.wind + 1.6, s));
-  // His moves, each 0 to 1: knees bent, open hand drawn in, blade turned edge up, the cut.
-  const crouch = (s) => smooth(T.gather, T.gather + 1.2, s);
+  const blow = (s) => (s < T.wind ? 1 - smooth(T.strike, T.strike + 0.3, s) : 0.4 * smooth(T.wind, T.wind + 1.6, s));
+  // His moves, each 0 to 1: open hand drawn in, blade turned edge up, the wind-up, the cut.
   const drawIn = (s) => smooth(T.gather + 0.1, T.gather + 1.1, s);
-  const edgeUp = (s) => smooth(T.gather + 0.6, T.slash - 0.15, s);
-  const cut = (s) => smooth(T.slash, T.high, s);
+  const edgeUp = (s) => smooth(T.gather + 0.6, T.slash - 0.2, s);
+  const windUp = (s) => smooth(T.gather + 0.15, T.slash - 0.05, s); // slow, and still for a breath at the end
+  // The cut from wind-up to follow-through: most of it goes by in a few frames either side
+  // of T.strike, then the blade slows steadily to a stop.
+  const cut = (s) => {
+    const u = clamp01((s - T.slash) / (T.through - T.slash));
+    return 0.8 * smooth(0, 0.3, u) + 0.2 * (1 - (1 - clamp01((u - 0.14) / 0.86)) ** 2);
+  };
+  // Knees: bent through the gather, driven up by his hips in the cut, sunk again as he settles.
+  const crouch = (s) => smooth(T.gather, T.gather + 1.2, s) - 0.5 * smooth(T.slash, T.strike + 0.05, s) + 0.5 * smooth(T.through - 0.1, T.settle, s);
 
   // The picture is laid out in the units of the reference image, 0.5625 wide and 1 tall,
   // y down. Bending his knees lowers everything above his hem by up to SINK.
   const SINK = 0.018;
   const dropped = (y, k) => y + SINK * k * clamp01((0.935 - y) / 0.33);
-  const bez = (P, k, out) => { // a point on a curve through three points
-    const a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
-    out[0] = a * P[0][0] + b * P[1][0] + c * P[2][0];
-    out[1] = a * P[0][1] + b * P[1][1] + c * P[2][1];
-    return out;
-  };
   const SHOULDER = [0.31, 0.47], UPPER = 0.118, FORE = 0.118; // his sword arm
-  // The sword hand at his side, through the cut, and held high (knees bent). The blade is
-  // 0.357 long at his side, pointing at the lower left corner, and looks 0.3 held high,
-  // pointing at the upper right one (it leans away from us up there).
-  const GRIP = [[0.247, 0.672], [0.262, 0.47], [0.335, 0.302]].map(([x, y]) => [x, dropped(y, 1)]);
-  const START = [0.247 - 0.215, 0.672 + 0.285];
-  const FINISH = [GRIP[2][0] + 0.3 * Math.cos(0.87), GRIP[2][1] - 0.3 * Math.sin(0.87)];
-  // The cut runs along the line from START to FINISH, and the clouds split along it. The
-  // point's path bows toward him, so the arc it leaves curves across his body.
+  // The cut is a one-handed rising diagonal (a reverse kesa-giri, the jian's upward cut).
+  // The sword is one rigid piece with his hand: the point is always the blade out from the
+  // grip. Poses, before his knees bend:
+  //   at rest: low at his side, the point at the lower left corner;
+  //   wound up: hand drawn back to his hip, wrist cocked so the point drops further;
+  //   the cut: the hand drives forward and up past his chest (CUT_VIA) while the blade turns
+  //     half a circle in one tilted plane, through pointing at the camera (so it looks short
+  //     there) to pointing at the upper right corner, the point on one smooth curve;
+  //   follow-through: hand high over his head, the blade turned a little past that;
+  //   held high: settled back, the point at the upper right corner.
+  // The blade looks 0.357 long at his side and 0.3 held high (it leans away from us there).
+  const REST = [0.247, 0.672], REST_A = Math.atan2(0.285, -0.215), REST_L = 0.357;
+  const COCKED = [0.272, 0.652], COCKED_A = 1.89;
+  const CUT_VIA = [0.21, 0.44], FOLLOW = [0.352, 0.288], OVER = 0.3; // (OVER: how far past, in radians of the turn)
+  const RAISED = [0.335, 0.302], RAISED_A = 2 * Math.PI - 0.87, RAISED_L = 0.3;
+  // The turn as seen from here: blade = MID + cos(turn) HALF + sin(turn) TOWARD, turn 0 to pi.
+  // TOWARD is the part of the blade that points at us, seen edge on, so leans a little up and left.
+  const V0 = [REST_L * Math.cos(COCKED_A), REST_L * Math.sin(COCKED_A)], V1 = [RAISED_L * Math.cos(RAISED_A), RAISED_L * Math.sin(RAISED_A)];
+  const MID = [(V0[0] + V1[0]) / 2, (V0[1] + V1[1]) / 2], HALF = [(V0[0] - V1[0]) / 2, (V0[1] - V1[1]) / 2];
+  const TILT = 0.26, TOWARD = [-TILT * HALF[1], TILT * HALF[0]];
+  // His shoulder coils back as he winds up, comes forward and up into the cut, and settles.
+  function swing(s, out) { // out: [hand x, hand y, point x, point y, shoulder x, shoulder y] before knees
+    const w = windUp(s), q = cut(s), v = smooth(T.through, T.settle, s);
+    let hx = lerp(REST[0], COCKED[0], w), hy = lerp(REST[1], COCKED[1], w), a = lerp(REST_A, COCKED_A, w);
+    let bx = REST_L * Math.cos(a), by = REST_L * Math.sin(a);
+    if (q > 0) {
+      const b0 = (1 - q) * (1 - q), b1 = 2 * q * (1 - q), b2 = q * q, turn = q * (Math.PI + OVER * (1 - v)), c = Math.cos(turn), n = Math.sin(turn);
+      hx = b0 * COCKED[0] + b1 * CUT_VIA[0] + b2 * lerp(FOLLOW[0], RAISED[0], v);
+      hy = b0 * COCKED[1] + b1 * CUT_VIA[1] + b2 * lerp(FOLLOW[1], RAISED[1], v);
+      bx = MID[0] + c * HALF[0] + n * TOWARD[0]; by = MID[1] + c * HALF[1] + n * TOWARD[1];
+    }
+    out[0] = hx; out[1] = hy; out[2] = hx + bx; out[3] = hy + by;
+    const drive = smooth(T.slash, T.strike + 0.1, s) - 0.5 * v;
+    out[4] = SHOULDER[0] + 0.007 * w - 0.014 * drive;
+    out[5] = SHOULDER[1] + 0.006 * w - 0.012 * drive;
+    return out;
+  }
+  const START = [REST[0] + REST_L * Math.cos(REST_A), REST[1] + REST_L * Math.sin(REST_A)];
+  const FINISH = [RAISED[0] + RAISED_L * Math.cos(RAISED_A), dropped(RAISED[1], 1) + RAISED_L * Math.sin(RAISED_A)];
+  // The clouds split along the line from START to FINISH.
   const CL = Math.hypot(FINISH[0] - START[0], FINISH[1] - START[1]);
   const ALONG = [(FINISH[0] - START[0]) / CL, (FINISH[1] - START[1]) / CL], ACROSS = [-ALONG[1], ALONG[0]]; // up the line, and across it to the lower right
-  const BOW = 0.12;
-  const TIP = [START, [(START[0] + FINISH[0]) / 2 + BOW * ACROSS[0], (START[1] + FINISH[1]) / 2 + BOW * ACROSS[1]], FINISH];
   // His ponytail, from where it comes out behind his neck to its tip, a length at a time: the
   // way it heads streaming on the wind and hanging still (radians from the right, y down),
   // how long it is, and how thick.
@@ -403,10 +436,10 @@ const StormSlash = (() => {
     // The swordsman. Each frame he is put together from flat shapes in the reference's
     // units, posed for the moment: knees, open hand, the sword arm through its cut, and
     // his hair and clothes streaming, hanging or fluttering with the wind.
-    const hand = [0, 0], tip = [0, 0], dir = [0, 0], tailEnd = [0, 0, 0]; // (the end of his ponytail, and the way it points)
+    const hand = [0, 0], tip = [0, 0], dir = [0, 0], pose6 = new Float64Array(6), tailEnd = [0, 0, 0]; // (the end of his ponytail, and the way it points)
     let tipNow = null; // where the point is this frame, for its glint
     function figure(s) {
-      const cr = crouch(s), inward = drawIn(s), bl = blow(s), w = wind(s), p = cut(s);
+      const cr = crouch(s), inward = drawIn(s), bl = blow(s), w = wind(s);
       const ex = smooth(T.split + 0.5, T.wind + 1, s); // he darkens to a silhouette as the gap opens behind him
       const dn = (y) => dropped(y, cr);
       const cloth = (k) => GREY + Math.max(3, Math.round(lerp(10, 18, k) - 9 * ex)); // his white robe, deep fold (0) to the light (1)
@@ -416,8 +449,9 @@ const StormSlash = (() => {
       const fl = (x, y) => x - flare * clamp01((y - 0.61) / 0.3) + 0.02 * (1 - bl) * clamp01((y - 0.61) / 0.3); // hanging straight when calm
 
       // The arm on the right of the frame, out to his side in its wide sleeve, with the open
-      // hand; it turns in about the shoulder as he draws the hand in.
-      const pivX = 0.425, pivY = dn(0.452), turn = 0.28 * inward, tc = Math.cos(turn), ts = Math.sin(turn);
+      // hand; it turns in about the shoulder as he draws the hand in, and is flung back out
+      // against the cut to balance it.
+      const pivX = 0.425, pivY = dn(0.452), turn = 0.28 * inward - 0.36 * smooth(T.slash, T.strike + 0.15, s) + 0.36 * smooth(T.through, T.settle, s), tc = Math.cos(turn), ts = Math.sin(turn);
       const arm = (pts) => {
         for (let k = 0; k < pts.length; k += 2) {
           const x = pts[k] - pivX, y = dn(pts[k + 1]) - pivY;
@@ -477,10 +511,10 @@ const StormSlash = (() => {
       }, DARK);
       rod(0.338, dn(0.381), 0.345, dn(0.377), 0.003, 0.003, GREY + 13 - Math.round(4 * ex), DARK); // the band
 
-      // The sword arm. The hand goes along GRIP through the cut; the elbow bends out to his side.
-      if (p > 0) { bez(GRIP, p, hand); bez(TIP, p, tip); }
-      else { hand[0] = 0.247; hand[1] = dn(0.672); tip[0] = START[0]; tip[1] = START[1]; }
-      const sx = SHOULDER[0], sy = dn(SHOULDER[1]), hx = hand[0] - sx, hy = hand[1] - sy, gap0 = Math.hypot(hx, hy) || 1e-6;
+      // The sword arm, posed by `swing`; the elbow bends out to his side.
+      swing(s, pose6);
+      hand[0] = pose6[0]; hand[1] = dn(pose6[1]); tip[0] = hand[0] + pose6[2] - pose6[0]; tip[1] = hand[1] + pose6[3] - pose6[1];
+      const sx = pose6[4], sy = dn(pose6[5]), hx = hand[0] - sx, hy = hand[1] - sy, gap0 = Math.hypot(hx, hy) || 1e-6;
       const reach = Math.min(UPPER + FORE - 1e-4, gap0), ux = hx / gap0, uy = hy / gap0;
       const along = (UPPER * UPPER - FORE * FORE + reach * reach) / (2 * reach), off = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
       let ex1 = sx + ux * along + uy * off, ey1 = sy + uy * along - ux * off;
@@ -499,7 +533,7 @@ const StormSlash = (() => {
       dir[0] = bx / blade; dir[1] = by / blade;
       rod(hand[0] - dir[0] * 0.05, hand[1] - dir[1] * 0.05, hand[0], hand[1], 0.005, 0.005, GREY + 2, DARK);
       blob(hand[0], hand[1], 0.011, 0.011, skin(0.8), SKIN);
-      const steel = GREY + Math.round(p > 0 ? lerp(TOP - 1, 3, ex) : lerp(14, 20, edgeUp(s))); // bright from the cut, then dark against the gap
+      const steel = GREY + Math.round(s > T.slash ? lerp(TOP - 1, 3, ex) : lerp(14, 20, edgeUp(s))); // bright from the cut, then dark against the gap
       if (blade > 0.02) rod(hand[0] + dir[0] * 0.012, hand[1] + dir[1] * 0.012, tip[0], tip[1], 0.0045, 0.0035, steel, STEEL);
       rod(hand[0] + dir[0] * 0.011 - dir[1] * 0.012, hand[1] + dir[1] * 0.011 + dir[0] * 0.012, hand[0] + dir[0] * 0.011 + dir[1] * 0.012, hand[1] + dir[1] * 0.011 - dir[0] * 0.012, 0.004, 0.004, GREY + 3, DARK);
       tipNow = tip;
@@ -544,26 +578,38 @@ const StormSlash = (() => {
       }
     }
 
-    // The arc: every half cell the outer part of the blade crosses during the cut, with the
-    // moment it does, worked out once. It is a thin crescent, thickest in the middle.
+    // The arc: every half cell the outer part of the blade sweeps through while it is moving
+    // fast, along the point's own path, with the moment it does, worked out once. It is as
+    // thick as the blade is fast, so it swells through the strike and thins away into the
+    // follow-through.
     const arc = [];
     {
-      const seen = new Uint8Array(n2), h = [0, 0], q = [0, 0], steps = Math.ceil(F * 6);
+      const seen = new Uint8Array(n2), at = new Float64Array(6), steps = Math.ceil(F * 12), dt = (T.through - T.slash) / steps;
+      const point = (s, out) => { swing(s, at); const d = dropped(at[1], crouch(s)) - at[1]; out[0] = at[0]; out[1] = at[1] + d; out[2] = at[2]; out[3] = at[3] + d; return out; };
+      const a = new Float64Array(4), b = new Float64Array(4);
+      let most = 0;
+      const speed = Float64Array.from({ length: steps + 1 }, (_, j) => {
+        point(T.slash + j * dt, a); point(T.slash + (j + 1) * dt, b);
+        const v = Math.hypot(b[2] - a[2], b[3] - a[3]) / dt;
+        most = Math.max(most, v);
+        return v;
+      });
       for (let j = 0; j <= steps; j++) {
-        const k = j / steps, p = k * k * (3 - 2 * k);
-        bez(GRIP, p, h); bez(TIP, p, q);
-        const len = Math.hypot(h[0] - q[0], h[1] - q[1]) || 1e-6, thick = Math.min(len * 0.6, 0.003 + 0.008 * Math.sin(Math.PI * p));
+        const fast = (speed[j] / most - 0.12) / 0.88;
+        if (fast <= 0) continue;
+        point(T.slash + j * dt, a);
+        const len = Math.hypot(a[0] - a[2], a[1] - a[3]) || 1e-6, thick = Math.min(len * 0.5, 0.002 + 0.014 * fast);
         for (let e = 0; e <= thick; e += 0.4 / F) {
-          const c = Math.floor(X(q[0] + ((h[0] - q[0]) / len) * e) / px), l = Math.floor(Y(q[1] + ((h[1] - q[1]) / len) * e));
+          const c = Math.floor(X(a[2] + ((a[0] - a[2]) / len) * e) / px), l = Math.floor(Y(a[3] + ((a[1] - a[3]) / len) * e));
           if (c < 0 || c >= cols || l < 0 || l >= lines || seen[l * cols + c]) continue;
           seen[l * cols + c] = 1;
-          arc.push({ i: l * cols + c, when: T.slash + k * (T.high - T.slash) });
+          arc.push({ i: l * cols + c, when: T.slash + j * dt });
         }
       }
     }
     function drawArc(s) {
       for (const a of arc) {
-        const end = Math.max(a.when + ARC, T.high + 0.25) + 0.12 * hash(a.i, 5); // half a second, the newest part a little longer
+        const end = a.when + ARC + 0.12 * hash(a.i, 5); // half a second, a little ragged at its end
         if (s < a.when || s > end) continue;
         paint[a.i] = WHITE; what[a.i] = 0;
         const c = a.i % cols, r = (a.i / cols / 2) | 0, i = r * cols + c;
@@ -572,15 +618,15 @@ const StormSlash = (() => {
         if (c < cols - 1 && wash[i + 1] < GLOW + 1) wash[i + 1] = GLOW;
       }
     }
-    // The glints: running along the blade as he turns its edge up, and at the point as it stops.
+    // The glints: running along the blade as he turns its edge up, and at the point as it comes to rest.
     function glints(s, hand) {
       const k = edgeUp(s);
       const put = (x, y) => {
         const c = Math.floor(X(x) / px), r = Math.floor(Y(y) / 2);
         if (c >= 0 && c < cols && r >= 0 && r < rows) { const i = r * cols + c; glyph[i] = STAR; ink[i] = WHITE; bold[i] = 1; }
       };
-      if (k > 0 && k < 1) put(lerp(hand[0], START[0], k), lerp(hand[1], START[1], k));
-      if (s >= T.high && s < T.high + 0.3) put(tipNow[0], tipNow[1]);
+      if (k > 0 && k < 1) put(lerp(hand[0], tipNow[0], k), lerp(hand[1], tipNow[1], k));
+      if (s >= T.through - 0.1 && s < T.through + 0.25) put(tipNow[0], tipNow[1]);
     }
 
     // The ending. The light in the gap eats in from every edge of whatever stands in front
