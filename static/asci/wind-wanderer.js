@@ -68,7 +68,7 @@ const WindWanderer = (() => {
   const FLYR = swatch(...thin([59, 28, 30]), ...thin([93, 46, 43]));
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVY, OPEN, SHUT, LESS, VEE, HAT, RING, KNOT, AT] = code("|/\\_-'`,.~()<v^o%@");
+  const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVY, SHUT, VEE, HAT, KNOT, AT] = code("|/\\_-'`,.~)v^%@");
 
   // A line too thin to fill cells, drawn in slashes, bars and dashes chosen by
   // where it crosses each cell, as the plum blossom draws its twigs. Columns
@@ -122,17 +122,19 @@ const WindWanderer = (() => {
   const RIBS = 13;
   const TILT = 0.12;   // radians the gust tips it further toward the left
   const SHAKE = 0.02;  // and the tremble, in radians
-  // The head: drawn larger than the painting has it, so that the face reads.
-  // It turns about PIVOT, at the top of the neck. FACE is the painting heights
-  // from brow to chin; the head's own units are faces, u back from the
-  // pivot, v down, facing left and level.
+  // The head: drawn larger than the painting has it, so that its rise and the
+  // opening of the eye read. It turns about PIVOT, at the top of the neck.
+  // FACE is the painting heights from brow to chin; the head's own units are
+  // faces, u back from the pivot, v down, facing left and level. The face is
+  // left vague, as in the other films: a pale shape, softly rounded in front
+  // with no nose, lips or outline, greying toward the ear and in the shadow
+  // under the jaw, with the eye its one mark.
   const PIVOT = [0.395, 0.272], FACE = 0.05 * 1.5, BOW = 0.38;
   const PROFILE = [ // the front of the face, from the hairline down to under the chin, then the jaw back to the ear
-    [-0.72, -1.0], [-0.8, -0.75], [-0.82, -0.55], [-0.77, -0.42], [-0.97, -0.14], [-0.82, -0.05],
-    [-0.85, 0.06], [-0.77, 0.12], [-0.84, 0.18], [-0.8, 0.33], [-0.66, 0.47], [-0.36, 0.44], [0.0, 0.2], [0.02, -0.3], [-0.25, -0.8],
+    [-0.72, -1.0], [-0.8, -0.75], [-0.84, -0.5], [-0.86, -0.25], [-0.85, 0.0], [-0.82, 0.2], [-0.75, 0.36], [-0.64, 0.46],
+    [-0.36, 0.44], [0.0, 0.2], [0.02, -0.3], [-0.25, -0.8],
   ];
-  const CHIN = 10; // the profile's points up to here are the front of the face
-  const EYE = [-0.62, -0.44], MOUTH = [-0.74, 0.12];
+  const EYE = [-0.62, -0.44];
   // The birds, as the painting has them: [across, down, story seconds after T.level they leave], in the order they go.
   const BIRDS = [[1.206, 0.274, 0], [1.051, 0.24, 0.45], [1.007, 0.315, 0.9]];
   // The calligraphy: two columns of brush marks, [across, top, how many marks],
@@ -349,12 +351,14 @@ const WindWanderer = (() => {
       return sum / cover;
     }
 
-    // The head at (x, y): skin, hair, or nothing.
+    // The head at (x, y): skin, hair, or nothing. The skin greys a little
+    // toward the ear, where the hair shades it. The hair stops at the
+    // hairline in front, so that no stray lock marks the face.
     function head(x, y) {
       const [u, v] = toHead(x, y);
       if (u < -1.2 || u > 1 || v < -1.6 || v > 0.8) return -1;
-      if (inFace(u, v)) { part = SKIN; return 0.99; }
-      if (((u + 0.08) / 0.86) ** 2 + ((v + 0.62) / 0.8) ** 2 < 1 || (u > -0.05 && u < 0.62 && v > -0.6 && v < 0.5 - 0.4 * u)) { part = FIG; return 0.06 + 0.05 * noise(u * 9, v * 30); }
+      if (inFace(u, v)) { part = SKIN; return 0.985 - 0.07 * smooth(-0.55, 0.05, u); }
+      if ((((u + 0.08) / 0.86) ** 2 + ((v + 0.62) / 0.8) ** 2 < 1 && (v < -1 || u > -0.72)) || (u > -0.05 && u < 0.62 && v > -0.6 && v < 0.5 - 0.4 * u)) { part = FIG; return 0.06 + 0.05 * noise(u * 9, v * 30); }
       return -1;
     }
 
@@ -430,41 +434,21 @@ const WindWanderer = (() => {
       put(0.5)(Math.floor(fc), Math.floor(fr), SHUT);
     }
 
-    // The face: its profile, the jaw, the mouth, and the eye closed or open.
-    // Seen large, the profile is traced as a line. On most screens the face
-    // is only five or six rows tall, so each row gets one character chosen
-    // by how the edge runs through it: < at the tip of the nose, ( where it
-    // bulges forward, / and \ where it slants, | where it drops straight.
-    const small = (FACE * PH) / 2 < 7;
-    function drawFace() {
-      const pen = put(0.26, 1), pts = PROFILE.slice(0, CHIN + 1).map(([u, v]) => at(...fromHead(u, v)));
-      if (!small) for (let j = 1; j < pts.length; j++) line(...pts[j - 1], ...pts[j], pen);
-      else {
-        let row = -1, enter = 0, leave = 0, front = 0;
-        const flush = () => {
-          if (row < 0) return;
-          const bulge = Math.min(enter, leave) - front, dx = leave - enter;
-          const g = bulge > 0.45 ? LESS : bulge > 0.15 ? OPEN : dx < -0.55 ? SLASH : dx > 0.55 ? BACK : BAR;
-          pen(Math.floor(g === LESS || g === OPEN ? front : (enter + leave) / 2), row, g);
-        };
-        for (let j = 1; j < pts.length; j++) {
-          const [c0, r0] = pts[j - 1], [c1, r1] = pts[j];
-          for (let k = 0; k < 16; k++) {
-            const c = lerp(c0, c1, k / 16), r = Math.floor(lerp(r0, r1, k / 16));
-            if (r !== row) { flush(); row = r; enter = front = c; }
-            leave = c; front = Math.min(front, c);
-          }
-        }
-        flush();
+    // The eye, the face's one mark, never drawn as an eyeball. Closed, it is
+    // the lid: a short grey line. Opening, the line goes and the eye darkens
+    // in the paint. Where the face is up to about ten rows tall, as on every
+    // ordinary screen, the eye is one half cell and the lid one character;
+    // on a larger grid the eye is the half cells of its almond and the lid
+    // runs across them.
+    const EW = 0.09 * FACE * PU, EH = 0.05 * FACE * PH, BIG = FACE * PH >= 14; // half the eye's width in columns and its height in half rows
+    function drawEye() {
+      const [ex, ey] = fromHead(...EYE), ec = colF(ex), eh = half(ey), c = Math.floor(ec), h = Math.floor(eh);
+      const shut = openNow < 0.4, lid = eh / 2 - (h >> 1) > 0.7 ? LOW : DASH, L = lerp(0.6, 0.1, smooth(0.4, 0.9, openNow));
+      for (let j = Math.floor(eh - EH); j <= eh + EH; j++) for (let i = Math.floor(ec - EW); i <= ec + EW; i++) {
+        if (!inside(i, j) || !((i === c && j === h) || (BIG && ((i + 0.5 - ec) / EW) ** 2 + ((j + 0.5 - eh) / EH) ** 2 < 1))) continue;
+        if (!shut) lum[j * cols + i] = L;
+        else if (j === h) put(0.3)(i, h >> 1, lid);
       }
-      trace(PROFILE.slice(CHIN, CHIN + 3).map(([u, v]) => fromHead(u, v)), put(0.6));
-      const [mc, mr] = at(...fromHead(...MOUTH)), [ec, er] = at(...fromHead(...EYE));
-      if (!small) put(0.45)(Math.floor(mc), Math.floor(mr), DASH);
-      const c = Math.floor(ec), r = Math.floor(er);
-      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
-      const i = r * cols + c;
-      glyph[i] = openNow < 0.5 ? (er - r > 0.7 ? LOW : DASH) : RING; // the lid, closed; then the eye, open
-      ink[i] = tone(0.03); bold[i] = 1;
     }
 
     // The ending: the last gust peels the painting off. It is cut once into
@@ -687,7 +671,7 @@ const WindWanderer = (() => {
             const x = X(c), p = h * cols + c;
             alpha = 1;
             let L = head(x, y);
-            if (L < 0 && y > PIVOT[1] && y < 0.335 && x > PIVOT[0] - 0.36 * FACE && x < PIVOT[0] + 0.28 * FACE) { L = 0.94; part = SKIN; } // the neck
+            if (L < 0 && y > PIVOT[1] && y < 0.335 && x > PIVOT[0] - 0.36 * FACE && x < PIVOT[0] + 0.28 * FACE) { L = 0.8 + 0.13 * smooth(0.45, 0.85, toHead(x, y)[1]); part = SKIN; } // the neck, in the jaw's shadow at the top, which sets off the chin
             if (L < 0) L = body(x, y, c, h);
             if (L < 0 || (what[p] === UMB && part !== SKIN)) continue;
             lum[p] = alpha < 1 ? lerp(lum[p], L, alpha) : L; fix[p] = 0;
@@ -702,7 +686,7 @@ const WindWanderer = (() => {
         trace([[e0, e1], [d0, d1]], put(0.04, 1));
         const [p0, p1] = fromRest(...APEX);
         for (let j = 1; j < RIBS; j++) { const xr = lerp(LEFT[0], RIGHT[0], j / RIBS), [q0, q1] = fromRest(xr, rimAt(xr) - 0.004); trace([[p0, p1], [q0, q1]], putInk(RUST + 5)); }
-        drawFace();
+        drawEye();
         drawGrass(t, s, 1);
 
         // Leaves, a few at a time, blown across from the left, tumbling.
