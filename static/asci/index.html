@@ -63,6 +63,9 @@
     mask-image: linear-gradient(transparent, #000 .5em, #000 calc(100% - .5em), transparent);
     scrollbar-width: thin; scrollbar-color: rgb(43 35 27 / .3) transparent;
   }
+  /* The place each group of films belongs to in the game (cutscenes.js); not a link. */
+  .films .place { grid-column: 1 / -1; margin: .6em 0 .1em; padding-left: 2ch; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: var(--seal); }
+  .films .place:first-child { margin-top: 0; }
   .films a {
     position: relative; display: flex; align-items: center; gap: 1ch;
     min-height: 1.85em; padding: 0 1ch 0 2ch; border-radius: 3px;
@@ -132,45 +135,47 @@
       </header>
       <nav aria-label="Films">
         <ol class="films">
+          <li class="place">By the lake</li>
           <li><a href="?film=plum-blossom">plum blossom</a></li>
-          <li><a href="?film=plum-blossom&amp;view=3d">plum blossom, in 3D</a></li>
-          <li><a href="?film=baijiu-toast">baijiu toast</a></li>
-          <li><a href="?film=zither-pavilion">zither in the pavilion</a></li>
-          <li><a href="?film=river-eye">eye in the river</a></li>
-          <li><a href="?film=bamboo-sword">sword draw</a></li>
-          <li><a href="?film=peak-meditation">mountain peak</a></li>
-          <li><a href="?film=fog-swordsman">swordsman in the fog</a></li>
-          <li><a href="?film=burning-sky">beneath the burning sky</a></li>
-          <li><a href="?film=crane-mist">cranes into the mist</a></li>
-          <li><a href="?film=ascend-gate">toward the gate of light</a></li>
-          <li><a href="?film=storm-slash">slash through the storm</a></li>
-          <li><a href="?film=blossom-arch">under the blossom arch</a></li>
-          <li><a href="?film=rain-farewell">farewell in the rain</a></li>
-          <li><a href="?film=chess-butterfly">the falling king</a></li>
-          <li><a href="?film=ice-lotus">the ice lotus</a></li>
-          <li><a href="?film=pagoda-dawn">pagoda at dawn</a></li>
-          <li><a href="?film=snow-butterfly">butterfly in the snow</a></li>
-          <li><a href="?film=glass-chimes">glass chimes</a></li>
-          <li><a href="?film=moon-blossom">blossom under the moon</a></li>
-          <li><a href="?film=frozen-lake">the frozen lake</a></li>
-          <li><a href="?film=scripture-wall">wall of scripture</a></li>
           <li><a href="?film=lotus-bridge">the lotus bridge</a></li>
-          <li><a href="?film=cloud-sea">sea of clouds</a></li>
-          <li><a href="?film=sky-pillars">pillars in the sky</a></li>
-          <li><a href="?film=grave-sword">sword beneath the blossom</a></li>
-          <li><a href="?film=parting-waves">the parting waves</a></li>
-          <li><a href="?film=wind-wanderer">the wanderer in the wind</a></li>
-          <li><a href="?film=gold-ribbon">the ribbon of light</a></li>
-          <li><a href="?film=tea-terraces">tea terraces in the rain</a></li>
           <li><a href="?film=patient-angler">the patient angler</a></li>
-          <li><a href="?film=veiled-zither">the veiled zither</a></li>
-          <li><a href="?film=ink-dragon">the ink dragon</a></li>
           <li><a href="?film=firefly-pond">fireflies over the lotus pond</a></li>
-          <li><a href="?film=temple-stairs">stairs to the temple</a></li>
-          <li><a href="?film=petal-gust">the gust of red petals</a></li>
+          <li><a href="?film=pagoda-dawn">pagoda at dawn</a></li>
           <li><a href="?film=sunset-crane">the crane into the sunset</a></li>
+          <li><a href="?film=river-eye">eye in the river</a></li>
+          <li class="place">Moonlit water</li>
+          <li><a href="?film=zither-pavilion">zither in the pavilion</a></li>
           <li><a href="?film=moon-ripples">ripples under the moon</a></li>
+          <li><a href="?film=frozen-lake">the frozen lake</a></li>
+          <li><a href="?film=moon-blossom">blossom under the moon</a></li>
+          <li class="place">The bamboo forest</li>
+          <li><a href="?film=glass-chimes">glass chimes</a></li>
+          <li><a href="?film=veiled-zither">the veiled zither</a></li>
+          <li class="place">The blossom grove</li>
+          <li><a href="?film=blossom-arch">under the blossom arch</a></li>
+          <li><a href="?film=grave-sword">sword beneath the blossom</a></li>
+          <li><a href="?film=petal-gust">the gust of red petals</a></li>
+          <li class="place">The peaks</li>
+          <li><a href="?film=cloud-sea">sea of clouds</a></li>
+          <li><a href="?film=gold-ribbon">the ribbon of light</a></li>
           <li><a href="?film=crane-flute">the flute and the cranes</a></li>
+          <li><a href="?film=sky-pillars">pillars in the sky</a></li>
+          <li class="place">The temple</li>
+          <li><a href="?film=temple-stairs">stairs to the temple</a></li>
+          <li><a href="?film=scripture-wall">wall of scripture</a></li>
+          <li><a href="?film=ascend-gate">toward the gate of light</a></li>
+          <li><a href="?film=crane-mist">cranes into the mist</a></li>
+          <li class="place">On the road</li>
+          <li><a href="?film=fog-swordsman">swordsman in the fog</a></li>
+          <li><a href="?film=rain-farewell">farewell in the rain</a></li>
+          <li><a href="?film=wind-wanderer">the wanderer in the wind</a></li>
+          <li><a href="?film=tea-terraces">tea terraces in the rain</a></li>
+          <li><a href="?film=snow-butterfly">butterfly in the snow</a></li>
+          <li class="place">Trials</li>
+          <li><a href="?film=storm-slash">slash through the storm</a></li>
+          <li><a href="?film=ink-dragon">the ink dragon</a></li>
+          <li><a href="?film=burning-sky">beneath the burning sky</a></li>
+          <li><a href="?film=parting-waves">the parting waves</a></li>
         </ol>
       </nav>
     </div>
@@ -180,9 +185,8 @@
 </main>
 <script>
   // index.html?film=river-eye plays that loading screen (any film in this folder, listed or not);
-  // without `film` it is the plum blossom, and view=3d is the plum blossom's 3D view. Adding t=2.3
-  // holds the frame at 2.3 seconds instead of playing, and seed=4 gives a different version of the
-  // picture. Esc or C skips the film.
+  // without `film` it is the plum blossom. Adding t=2.3 holds the frame at 2.3 seconds instead of
+  // playing, and seed=4 gives a different version of the picture. Esc or C skips the film.
   // The scroll stays rolled up while the first film plays and unrolls once it has gone. Picking a
   // film from the scroll plays it over the page, without loading the page again.
   (() => {
@@ -203,10 +207,7 @@
     document.getElementById('count').textContent = links.length;
 
     // Which entry an address plays, and the seal on the one played last.
-    const entry = (href) => {
-      const q = new URL(href, location.href).searchParams, film = filmOf(q);
-      return film === 'plum-blossom' && q.get('view') === '3d' ? film + ' 3d' : film;
-    };
+    const entry = (href) => filmOf(new URL(href, location.href).searchParams);
     const mark = (key) => { for (const a of links) if (entry(a.href) === key) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); };
 
     // Films load when first asked for, after the stage.
@@ -264,7 +265,7 @@
     scroll.classList.add('rolled');
     lift();
     addEventListener('resize', lift);
-    play(first, { view: query.get('view'), seed: seed === null ? undefined : +seed, freezeAt: t === null ? null : +t }).then(unroll);
+    play(first, { seed: seed === null ? undefined : +seed, freezeAt: t === null ? null : +t }).then(unroll);
 
     list.addEventListener('click', (e) => {
       const a = e.target.closest('a');
@@ -272,8 +273,7 @@
       e.preventDefault();
       try { history.replaceState(null, '', a.href); } catch {} // so that reloading plays it again
       mark(entry(a.href));
-      const q = new URL(a.href).searchParams;
-      play(filmOf(q), { view: q.get('view') });
+      play(entry(a.href));
     });
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
