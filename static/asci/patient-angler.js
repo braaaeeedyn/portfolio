@@ -15,15 +15,16 @@
  * dark fish swim lazy loops around it. A far bank of trees and a small bare tree stand
  * at the left, shrubs and a bare tree on the bank at the right, a flock of
  * birds drifts across the misty sky. His face is a pale shape, softly shaded,
- * with no features drawn in it. One fish nudges the line and the rod's tip
- * dips slightly, twice, with small rings on the water; it tugs, the tip dips
- * clearly and larger rings spread. He lifts his head a little to look at the
- * line and a faint smile comes, and his hands do not move. The fish lets go,
- * the tip rises back, and all four fish swim away out of the left of the
- * picture; the rings fade, and he bows his head again, still faintly smiling.
- * Then one last ring spreads from the line across the whole picture, and
- * behind it the painting loosens into the water like ink and is gone, the
- * fisherman last, to show the page. Five seconds (LENGTH, below).
+ * its one mark his eye, a thin grey lid while he looks down. One fish nudges
+ * the line and the rod's tip dips slightly, twice, with small rings on the
+ * water; it tugs, the tip dips clearly and larger rings spread. He lifts his
+ * head a little and looks up at the line, his eye opening, and his hands do
+ * not move. The fish lets go, the tip rises back, and all four fish swim away
+ * out of the left of the picture; the rings fade, and he bows his head again,
+ * his eye closing to the lid. Then one last ring spreads from the line across
+ * the whole picture, and behind it the painting loosens into the water like
+ * ink and is gone, the fisherman last, to show the page. Five seconds
+ * (LENGTH, below).
  *
  * The painting is laid out in its own units, the height of the reference
  * picture, and seen through a camera that never moves: a wider screen shows
@@ -42,9 +43,9 @@ const PatientAngler = (() => {
   const T = {
     nudge: 1.4,   // one fish swims up to the line and nudges it: the tip dips slightly, twice (the description's 3.0)
     tug: 2.9,     // it tugs once, harder: the tip dips clearly (4.5)
-    look: 3.9,    // he lifts his head to look at the line, and smiles (5.5)
+    look: 3.9,    // he lifts his head and looks up at the line, his eye opening (5.5)
     release: 5.9, // the fish lets go, the tip rises back, and all four swim away to the left (7.5)
-    settle: 7.4,  // the rings fade, and he bows his head again, still smiling (9.0)
+    settle: 7.4,  // the rings fade, and he bows his head again, his eye closing (9.0)
     last: 8.4,    // one last ring spreads from the line, and the painting loosens into the water behind it (10.0)
     end: 9.5,
   };
@@ -139,10 +140,6 @@ const PatientAngler = (() => {
     return ya + (yb - ya) * clamp01((x - a) / (b - a));
   };
   const pulse = (s, at, width) => { const u = (s - at) / width; return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2; };
-  const apart = (x, y, [ax, ay], [bx, by]) => { // how far (x, y) is from the line from a to b
-    const dx = bx - ax, dy = by - ay, k = clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
-    return Math.hypot(x - ax - k * dx, y - ay - k * dy);
-  };
 
   // ----- The painting, in its own units: heights of the reference picture,
   // x to the right and y down from its top left corner. The reference is
@@ -195,7 +192,7 @@ const PatientAngler = (() => {
   // The figure, traced from the reference in its pixels. It is drawn FIG
   // times the reference's size about SEAT, and his head HEAD times more again
   // about NECK, so that at forty-odd rows his head is large enough to show it
-  // lift to the line and the hint of his smile.
+  // lift to the line and his eye open.
   const FIG = 1.6, HEAD = 1.4;
   const SEAT = [455, 537], NECK = [492, 352];
   const LAP = [[372, 459], [388, 453], [405, 451], [424, 455], [445, 462], [470, 466], [500, 463], [524, 462], [540, 468], [547, 484], [546, 508], [541, 528], [520, 536], [480, 540], [430, 539], [398, 535], [376, 527], [363, 513], [357, 495], [360, 476], [365, 466]];
@@ -218,9 +215,10 @@ const PatientAngler = (() => {
     [0.55, [[440, 420], [426, 438], [418, 452]]],
   ];
   // His head, drawn HEAD times larger about NECK: the hair, tied up in a knot
-  // at the crown, its fringe over his brow and down past his ear; his face, a
-  // pale shape with no features drawn in it, its profile one soft curve from
-  // brow to chin, bowed so that his chin is tucked in.
+  // at the crown, its fringe over his brow and down past his ear; his face,
+  // left vague as in the other films: a pale shape, its profile one soft curve
+  // from brow to chin, with no nose, mouth or outline, his eye its one mark,
+  // and bowed so that his chin is tucked in.
   const HAIR = [[465, 307], [468, 298], [475, 291], [485, 287], [497, 285], [508, 288], [516, 296], [521, 307], [524, 320], [529, 333], [537, 344], [526, 352], [512, 355], [503, 352], [499, 342], [496, 328], [492, 316], [486, 312], [477, 314], [470, 317]];
   const KNOT = [[486, 289], [489, 282], [496, 278], [504, 279], [509, 285], [506, 291]];
   const FACE = [[465.5, 309], [466, 316], [465, 322], [463.5, 328], [463, 333], [463.5, 337], [465, 341], [468, 345], [471, 348], [476, 351], [483, 354], [487, 361], [501, 361], [501, 345], [497, 330], [494, 318], [488, 311], [479, 310]];
@@ -229,9 +227,10 @@ const PatientAngler = (() => {
   // STILL[0] and less and less down his neck to none below STILL[1], so that
   // it stays on his shoulders.
   const LIFT = 0.16, PIVOT = [490, 346], STILL = [344, 356];
-  // His smile is no more than a faint shadow along the corner of his mouth,
-  // turning up toward his cheek: from, through, to.
-  const SMILE = [[472.5, 341], [474.5, 341], [478, 336.5]];
+  // His eye, placed on his face as the wind wanderer's is: a little below his
+  // brow, which lies just under the edge of his fringe, and about a fifth of
+  // his face back from its front, as the reference picture has it.
+  const EYE = [472.5, 323.5];
   // The rest of his hair, laid out in the painting's units, not the
   // reference's: it spreads down behind his basket, showing above its rim and
   // beside it, and lies along the pale back of the bank to the right,
@@ -743,7 +742,7 @@ const PatientAngler = (() => {
         // his head lifting a little as he looks up at the line, then bowing
         // again. While it is lifted, the box round it is painted again, turned.
         const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / BREATH);
-        const tilt = LIFT * smooth(T.look, T.look + 0.45, s) * (1 - smooth(T.settle, T.settle + 0.6, s));
+        const gaze = smooth(T.look, T.look + 0.45, s) * (1 - smooth(T.settle, T.settle + 0.6, s)), tilt = LIFT * gaze; // how far he has looked up
         if (tilt) for (const b of [0, 1]) {
           for (let h = Math.max(0, bh0 - 1); h <= Math.min(H2 - 1, bh1 + 1); h++) for (let c = Math.max(0, bc0 - 1); c <= Math.min(cols - 1, bc1 + 1); c++) {
             const p = h * cols + c;
@@ -763,19 +762,18 @@ const PatientAngler = (() => {
             if (W[p] || W[p + cols] || g !== 32) { glyph[i] = g; ink[i] = hair ? STRANDS : figI[i]; bold[i] = 0; }
           } else if (what[p] || what[p + cols] || figG[i] !== 32) { glyph[i] = figG[i]; ink[i] = figI[i]; bold[i] = 0; }
         }
-        // His smile: no line, only the skin a shade darker along the corner of
-        // his mouth, turning up toward his cheek. It comes once he has looked
-        // up, and stays, fainter, once he has bowed his head again.
-        const smile = smooth(T.look + 0.5, T.look + 0.9, s) * (1 - 0.5 * smooth(T.settle + 0.3, T.settle + 0.7, s));
-        if (smile > 0) { // the half cells of his face whose middles lie within half a half cell of it
-          const shade = SKIN + Math.round(3 - 2 * smile), W = tilt ? liftedW[0] : what, near = (0.5 * SRC) / (PH * FIG * HEAD);
-          for (let h = bh0; h <= bh1; h++) for (let c = bc0; c <= bc1; c++) {
-            const p = h * cols + c;
-            if (W[p] !== FLESH || paint[p] <= shade) continue;
-            const [hx, hy] = turn(...toHead(toBody(X(c), Y(h))), -tilt);
-            if (Math.min(apart(hx, hy, SMILE[0], SMILE[1]), apart(hx, hy, SMILE[1], SMILE[2])) < near) paint[p] = shade;
-          }
-        }
+        // His eye, his face's one mark, drawn as the wind wanderer's and never
+        // as an eyeball: one half cell. While he looks down at the line it is
+        // the lid, a short grey line, `_` rather than `-` where the eye lies
+        // low in its character; as he looks up the line goes and the eye
+        // darkens in the paint, and as he bows his head again it pales and
+        // closes to the lid. It always has skin in front of it, so that on a
+        // small screen it never notches his profile.
+        const [ex, ey] = fromRef(turn(EYE[0], EYE[1], tilt), true), eh = (ey - y0) * PH, er = Math.floor(eh) >> 1;
+        let ec = Math.floor(toC(ex));
+        if ((tilt ? liftedW[0] : what)[Math.floor(eh) * cols + ec - 1] !== FLESH) ec++;
+        if (gaze >= 0.4) { if (on(ec, er)) paint[Math.floor(eh) * cols + ec] = tone(lerp(0.6, 0.1, smooth(0.4, 0.9, gaze))); }
+        else set(tone(0.3), 0)(ec, er, eh / 2 - er > 0.7 ? LOW : DASH);
         // The wisps at the end of his hair: each a line of ink one half cell
         // thick, a little paler toward its tip, which stirs in the breeze, the
         // rest of it lying still. They lie behind the shrubs.
@@ -810,7 +808,7 @@ const PatientAngler = (() => {
 
   // Play it on the stage. Resolves when it has finished. `freezeAt` holds one
   // moment (in seconds) on screen instead of playing. Reduced motion holds the
-  // moment he looks up at the line, smiling, with the fish on it.
+  // moment he looks up at the line, his eye open, with the fish on it.
   const film = { length: LENGTH, still: 5 / SPEED, createScene };
   return { play: (options) => AsciiStage.play(film, options), createScene };
 })();
