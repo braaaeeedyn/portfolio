@@ -12,12 +12,15 @@
  * streaks of light rise off the water by the islet. The water ripples toward
  * the camera, breaking and re-forming the moon's broad reflection, and a few
  * petals drift down from the canopy onto it. The camera holds, then pushes
- * slowly toward the tree. A breeze from the left sways the canopy and lifts a
- * long curved band of petals off it, across the face of the moon; the band
- * sinks and scatters onto the water on the right, and the canopy settles,
- * still in bloom. Then a thicker band of petals blows in from beyond the left
- * of the frame, drags the picture along with it to the right and covers it,
- * and thins away to the page. Five seconds (LENGTH, below).
+ * slowly toward the tree. A breeze of three gusts crosses the tree from the
+ * left: the branches bend as each reaches them, and a moment later petals tear
+ * off the windward edges of the crown, one by one and in small bursts. Each
+ * starts from rest and tumbles away downwind on its own path, across the face
+ * of the moon, spreading out as it goes, and as the breeze dies they sink and
+ * scatter onto the water on the right. The canopy, a little barer where they
+ * left, settles still in bloom. Then a thicker band of petals blows in from
+ * beyond the left of the frame, drags the picture along with it to the right
+ * and covers it, and thins away to the page. Five seconds (LENGTH, below).
  *
  * The scene is set out in the source image's frame. The camera only moves
  * straight toward the foot of the tree, so everything that stands up is a flat
@@ -79,7 +82,6 @@ const MoonBlossom = (() => {
   const bloom = (tone) => BLOOM + Math.max(0, Math.min(BL - 1, Math.round(tone)));
 
   const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, WAVE, EQ, STAR, PLUS, RING, AT, QUOTE] = code("|/\\_-'`,.~=*+o@\"");
-  const PETAL = code("',`."), WHOLE = code('*o*@');
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const fbm = (x, y) => 0.5 * noise(x, y) + 0.3 * noise(x * 2.1 + 7, y * 2.1 + 3) + 0.2 * noise(x * 4.3 + 1, y * 4.3 + 9);
 
@@ -133,34 +135,34 @@ const MoonBlossom = (() => {
     return h * smooth(ISLE[0], ISLE[0] + 0.07, x) * smooth(ISLE[1], ISLE[1] - 0.06, x);
   };
 
-  // How hard the breeze leans on the crown at story time s: nothing, then a
-  // gusting push to the right, then a swing back that dies away.
-  const gust = (s) => {
-    if (s <= T.breeze) return 0;
-    const u = Math.min(s, T.lull), g = smooth(T.breeze, T.breeze + 0.6, u) * (0.85 + 0.15 * Math.sin((u - T.breeze) * 5.2));
-    return s < T.lull ? g : g * Math.exp(-(s - T.lull) / 0.42) * Math.cos((s - T.lull) * 4);
-  };
+  // The breeze is a front of gusts that travels across the scene from the
+  // left, LAG story seconds per frame height, so the left of the tree feels
+  // each gust first. `local` is the story time at x measured from when the
+  // front got there; `wind` is how hard it blows then: three gusts, the
+  // second lighter, each rising quickly and dying away.
+  const LAG = 1.0;
+  const local = (x, s) => s - (x + 0.85) * LAG;
+  const PULSES = [[5.0, 1, 0.8], [5.7, 0.6, 0.5], [6.3, 0.85, 0.6]]; // [starts, strength, holds]
+  const wind = (u) => { let g = 0; for (const [a, m, d] of PULSES) g = Math.max(g, m * smooth(a, a + 0.35, u) * (1 - smooth(a + d, a + d + 0.7, u))); return g; };
+  // How far the crown bends under it: a springy branch driven by the wind,
+  // so it bends a moment after a gust arrives, overshoots a little as the
+  // gust lets go and swings back to rest. Tabulated every 1/60 s of local time.
+  const BEND = new Float32Array(Math.ceil(T.end * 60) + 2);
+  {
+    const w = 6.2832 * 0.8, z = 0.32, dt = 1 / 60;
+    for (let i = 1, x = 0, v = 0; i < BEND.length; i++) { v += (w * w * (wind(i * dt) - x) - 2 * z * w * v) * dt; x += v * dt; BEND[i] = x; }
+  }
+  const bend = (u) => { const k = Math.max(0, Math.min(BEND.length - 2, u * 60)), i = k | 0; return lerp(BEND[i], BEND[i + 1], k - i); };
+  const shiver = (u, x, s) => 0.12 * wind(u) * Math.sin(s * 11 + x * 9); // the leaves shaking in a gust
   // How far a point (x, y) of the tree is pushed to the right at story time s
   // (and screen time t): the crown and the far tips move most, the foot of the
-  // trunk not at all, and the gust reaches the left of the tree first. LEAN is
-  // how far the gust pushes the top of the crown, in frame heights.
+  // trunk not at all. LEAN is how far a full gust pushes the top of the crown,
+  // in frame heights.
   const LEAN = 0.045;
   const sway = (x, y, s, t) => {
-    const lift = lifted(y);
-    return (lift ** 1.6 + 0.6 * Math.abs(x - ROOT[0]) * lift) * (LEAN * gust(s - (x + 0.85) * 0.3) + 0.0035 * Math.sin(t * 1.3 + x * 4 + y * 3));
+    const lift = lifted(y), u = local(x, s);
+    return (lift ** 1.6 + 0.6 * Math.abs(x - ROOT[0]) * lift) * (LEAN * (bend(u) + shiver(u, x, s)) + 0.0035 * Math.sin(t * 1.3 + x * 4 + y * 3));
   };
-
-  // The way the breeze carries the band of petals: up off the crown, over the
-  // face of the moon and down past its right edge toward the water.
-  const STREAM = [[-0.52, 0.31], [-0.36, 0.222], [-0.17, 0.168], [0.02, 0.172], [0.2, 0.226], [0.35, 0.31], [0.47, 0.43], [0.56, 0.57], [0.62, 0.7]];
-
-  // The breeze that carries the band, and how much of it has blown by story
-  // time s (in seconds of full breeze), tabulated every 1/60 s.
-  const breeze = (s) => smooth(T.breeze, T.breeze + 0.4, s) * (1 - smooth(T.lull - 0.4, T.lull + 0.6, s)) * (1 + 0.15 * Math.sin(s * 3.7));
-  const BLOWN = new Float32Array(Math.ceil(T.end * 60) + 2);
-  for (let i = 1; i < BLOWN.length; i++) BLOWN[i] = BLOWN[i - 1] + breeze(i / 60) / 60;
-  const blown = (s) => { const k = Math.max(0, Math.min(BLOWN.length - 2, s * 60)), i = k | 0; return lerp(BLOWN[i], BLOWN[i + 1], k - i); };
-  const FLOW = 0.33; // frame heights along the stream for a second of full breeze
 
   // Ripples on the water: [wavelength, height, wobble across, how far it bends]
   // in tree distances. They roll toward the camera at RIPPLE a second.
@@ -459,12 +461,14 @@ const MoonBlossom = (() => {
     }
     const owner = new Int32Array(N), spot = new Float32Array(clumps.length * 3); // which clump holds each half cell (-1: the body); where each clump is now
     const swing = new Float32Array(cols * 3); // for each column: the gust there, and the two halves of the crown's slow sway
+    const bare = new Float32Array(clumps.length); // how much of each clump's blossom has blown off, 0 to 1
     function drawCrown(s, t, k) {
       const h0 = Math.max(0, Math.floor(rowOf(toY(TOP - 0.05, k)))), h1 = Math.min(H2 - 1, Math.ceil(rowOf(toY(0.6, k))));
       const c0 = Math.max(0, Math.floor(colOf(ROOT[0] + (-0.86 - ROOT[0]) * k))), c1 = Math.min(cols - 1, Math.ceil(colOf(ROOT[0] + (0.4 - ROOT[0]) * k)));
       for (let c = c0; c <= c1; c++) {
         const x = ROOT[0] + (Xc[c] - ROOT[0]) / k;
-        swing[c * 3] = LEAN * gust(s - (x + 0.85) * 0.3); swing[c * 3 + 1] = Math.sin(t * 1.3 + x * 4); swing[c * 3 + 2] = Math.cos(t * 1.3 + x * 4);
+        const u = local(x, s);
+        swing[c * 3] = LEAN * (bend(u) + shiver(u, x, s)); swing[c * 3 + 1] = Math.sin(t * 1.3 + x * 4); swing[c * 3 + 2] = Math.cos(t * 1.3 + x * 4);
       }
       for (let h = h0; h <= h1; h++) { // the body, swayed with the clumps
         const y = HZ + (Yh[h] - HZ) / k, lift = lifted(y), lp = lift ** 1.6, sy = Math.sin(y * 3), cy = Math.cos(y * 3), hs = Math.floor(rowOf(y));
@@ -485,8 +489,8 @@ const MoonBlossom = (() => {
           if (e2 > 1.44) continue;
           const ax = Math.abs(dx), ay = Math.abs(dy), turn = ax + ay ? (dy >= 0 ? (dx >= 0 ? dy / (ax + ay) : 2 - dy / (ax + ay)) : (dx < 0 ? 2 + ay / (ax + ay) : 4 - ay / (ax + ay))) * 2 : 0; // 0 to 8 round the clump
           const j = Math.min(7, turn | 0), e = Math.sqrt(e2) * (1 - 0.16 * lerp(q.lumps[j], q.lumps[j + 1], turn - j));
-          if (e > 1) continue;
-          paint[p] = bloom(q.tone - 1.9 * dy - 0.6 * e + order[p] - 0.5); kind[p] = CROWNK; owner[p] = n;
+          if (e > 1 || (bare[n] && hash(c * 3 + q.id, h) < bare[n] * 0.55)) continue; // thinned where its blossom has blown off
+          paint[p] = bloom(q.tone - 2.2 * bare[n] - 1.9 * dy - 0.6 * e + order[p] - 0.5); kind[p] = CROWNK; owner[p] = n;
         }
       });
       for (let h = Math.max(1, h0); h <= Math.min(H2 - 2, h1); h++) for (let c = Math.max(1, c0); c <= Math.min(cols - 2, c1); c++) { // the rim: moonlight through the edge of the crown
@@ -501,8 +505,9 @@ const MoonBlossom = (() => {
         if (n < 0) continue;
         const q = clumps[n], cx = spot[n * 3], cy = spot[n * 3 + 1], rr = spot[n * 3 + 2];
         const dc = c - Math.floor(colOf(cx)), dr = r - Math.floor(rowOf(cy) / 2), dx = (Xc[c] - cx) / rr, dy = (yOfRow(r) - cy) / rr, e = Math.hypot(dx, dy);
-        const g = hash(q.id * 977 + dc + 40, dr + 40), tone = q.tone - 1.9 * dy;
+        const g = hash(q.id * 977 + dc + 40, dr + 40), tone = q.tone - 2.2 * bare[n] - 1.9 * dy;
         if (e < 0.7) glyph[r * cols + c] = 32; // the twigs behind are hidden in the heart of a clump
+        if (hash(q.id * 31 + dc + 90, dr + 90) < bare[n]) continue; // a flower that has blown away
         if (e < 0.42) { if (g < 0.5) put(c, r, g < 0.25 ? AT : STAR, bloom(tone + 3), 1); }
         else if (e < 0.85) { if (g < 0.16) put(c, r, g < 0.08 ? STAR : RING, bloom(tone + 2)); else if (g > 0.9) put(c, r, COMMA, bloom(tone - 3)); }
         else if (dy < 0 ? g < 0.35 : g < 0.12) put(c, r, dy < 0 ? (g < 0.2 ? HIGH : DOT) : COMMA, dy < 0 ? bloom(tone + 4) : bloom(tone - 3));
@@ -510,94 +515,97 @@ const MoonBlossom = (() => {
     }
 
     // Petals. A few drift down from the crown onto the water all the time,
-    // more lie on the water already, and in the breeze a band of them lifts
-    // off the top of the crown, streams over the face of the moon and sinks
-    // onto the water on the right. A petal on the water floats where it came
-    // down, drifting slowly toward the camera with the ripples. Each is a
-    // pale pixel, darker against the moon behind it, some with a tumbling mark.
-    //
-    // The band's stream, squeezed from the right on a screen too narrow to
-    // show the band come down onto the water, stored as points every DU frame
-    // heights along it, with the way to its left.
-    const DU = 0.01, PATH = [];
-    {
-      const x0 = STREAM[0][0], x1 = STREAM[STREAM.length - 1][0];
-      const squeeze = Math.min(1, (ROOT[0] + (Xc[cols - 1] - ROOT[0]) / grown(1, dolly(T.calm)) - 0.04 - x0) / (x1 - x0));
-      const way = STREAM.map(([x, y]) => [x0 + (x - x0) * squeeze, y]), last = way.length - 1;
-      const cr = (a, b, c, d, f) => 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f);
-      const fine = [];
-      for (let i = 0; i < last; i++) for (let j = 0; j < 40; j++) {
-        const a = way[Math.max(0, i - 1)], b = way[i], c = way[i + 1], d = way[Math.min(last, i + 2)], f = j / 40;
-        fine.push([cr(a[0], b[0], c[0], d[0], f), cr(a[1], b[1], c[1], d[1], f)]);
-      }
-      fine.push(way[last]);
-      let along = 0, next = 0;
-      for (let i = 1; i < fine.length; i++) {
-        const [xa, ya] = fine[i - 1], [xb, yb] = fine[i], l = Math.hypot(xb - xa, yb - ya);
-        while (next <= along + l) { const f = (next - along) / l; PATH.push([lerp(xa, xb, f), lerp(ya, yb, f), (ya - yb) / l, (xb - xa) / l]); next += DU; }
-        along += l;
-      }
-    }
-    const at = [0, 0, 0, 0]; // a point on the stream and the way to its left (y down), as `pathAt` leaves it
-    const pathAt = (u) => {
-      const k = Math.max(0, u / DU), i = Math.min(PATH.length - 2, k | 0), f = k - i, a = PATH[i], b = PATH[i + 1];
-      for (let j = 0; j < 4; j++) at[j] = lerp(a[j], b[j], f);
-    };
-    const joinAt = (x) => { let i = 0; while (i < PATH.length - 1 && PATH[i][0] < x) i++; return i * DU; }; // how far along the stream it is above x
-    const fly = [0, 0]; // where a petal of the band is, as `flight` leaves it
+    // more lie on the water already, and in the breeze several hundred blow
+    // off the crown. A petal on the water floats where it came down, drifting
+    // slowly toward the camera with the ripples. A petal in the air is a pale
+    // pixel, darker against the moon behind it, that sways from side to side
+    // and turns as it goes, so it flickers between marks and shades.
     const onWater = (X, Z, cz) => { const d = Z - cz; return d > 1e-3 ? [ROOT[0] + (X - ROOT[0]) / d, HZ + LE / d] : null; };
     const settle = (p, sx, sy, cz) => { const d = LE / (sy - HZ); p.X = ROOT[0] + (sx - ROOT[0]) * d; p.Z = cz + d; }; // where a petal coming down at (sx, sy) lies on the water
-    // Where a petal of the band is at story time s, as the crown's layer stands before the camera moves.
-    function flight(p, s) {
-      const go = (blown(s) - blown(p.t0)) * FLOW * p.push, j = smooth(0, 0.09, go), late = Math.max(0, s - T.lull + 0.2), age = s - p.t0, wob = Math.min(1, age * 2) * p.amp;
-      pathAt(p.u0 + go);
-      fly[0] = lerp(p.x, at[0] + at[2] * p.off, j) + p.spread * 0.06 * late + 0.006 * wob * Math.sin(age * p.freq + p.phase);
-      fly[1] = lerp(p.y, at[1] + at[3] * p.off, j) + p.sink * 0.2 * late ** 1.5 + 0.004 * wob * Math.cos(age * p.freq * 0.7 + p.phase);
-    }
-    const lower = clumps.filter((q) => q.y > 0.4), upper = clumps.filter((q) => q.y < 0.37);
+    const tumbler = (p) => Object.assign(p, { th: R(0, 6.28), spin: R(2, 5) * (rand() < 0.5 ? -1 : 1), sw: R(2.5, 4.5), amp: R(0.005, 0.014), ph: R(0, 6.28), whole: rand() < 0.2, mark: rand() < 0.55 });
+    const ease = (a, e) => a - e * (1 - Math.exp(-a / e)); // how far a thing starting from rest has gone after a, at full speed 1 and catching up in about e
     const drifters = [];
-    for (let i = 0, n = Math.max(5, Math.min(26, Math.round(area / 600))); i < n; i++) {
+    for (let i = 0, n = Math.max(5, Math.min(26, Math.round(area / 600))), lower = clumps.filter((q) => q.y > 0.4); i < n; i++) {
       const q = lower[(rand() * lower.length) | 0];
-      const p = { x: q.x + R(-1, 1) * q.r, y: q.y + R(0, 0.8) * q.r, t0: lerp(-2.4, LENGTH - 0.6, (i + rand()) / n), fall: R(0.07, 0.1), dx: R(0.02, 0.06),
-        amp: R(0.5, 1.5), freq: R(2, 4), phase: R(0, 6.28), land: R(HZ + LE + 0.01, HZ + 0.13), whole: rand() < 0.25, tl: Infinity };
+      const p = tumbler({ x: q.x + R(-1, 1) * q.r, y: q.y + R(0, 0.8) * q.r, t0: lerp(-2.4, LENGTH - 0.6, (i + rand()) / n), fall: R(0.07, 0.1), dx: R(0.02, 0.06), land: R(HZ + LE + 0.01, HZ + 0.13), tl: Infinity });
       for (let a = 0; p.t0 + a < LENGTH; a += 0.02) {
-        const t = p.t0 + a, k = grown(1, dolly(t * SPEED)), sy = HZ + (p.y + p.fall * a - HZ) * k;
-        if (sy >= p.land) { p.tl = t; settle(p, ROOT[0] + (p.x + p.dx * a - ROOT[0]) * k, sy, dolly(t * SPEED)); break; }
+        const t = p.t0 + a, k = grown(1, dolly(t * SPEED)), e = ease(a, 0.3), sy = HZ + (p.y + p.fall * e - HZ) * k;
+        if (sy >= p.land) { p.tl = t; settle(p, ROOT[0] + (p.x + p.dx * e - ROOT[0]) * k, sy, dolly(t * SPEED)); break; }
       }
       drifters.push(p);
     }
     const floaters = []; // already on the water in the lower left
     for (let i = 0, n = Math.max(8, Math.min(140, Math.round(area / 260))); i < n; i++) {
-      const sx = R(Math.max(Xc[0], -1.3), -0.3), sy = R(HZ + 0.11, Math.max(1, Yh[H2 - 1])), p = { whole: rand() < 0.3, phase: R(0, 6.28) };
+      const sx = R(Math.max(Xc[0], -1.3), -0.3), sy = R(HZ + 0.11, Math.max(1, Yh[H2 - 1])), p = { whole: rand() < 0.3, ph: R(0, 6.28) };
       settle(p, sx, sy, 0);
       floaters.push(p);
     }
-    const band = [];
-    for (let i = 0, n = Math.max(60, Math.min(900, Math.round(area * 0.05))); i < n; i++) {
-      const q = upper[(rand() * upper.length) | 0], a = R(0, 6.28), d = Math.sqrt(rand()) * q.r;
-      const x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d * 0.8;
-      const p = { x, y, t0: T.breeze + 0.1 + (x + 0.85) * 0.3 + 1.1 * rand() ** 1.3, u0: joinAt(x), off: (rand() + rand() + rand() - 1.5) * 0.035, push: R(0.85, 1.15),
-        amp: R(0.5, 1.5), freq: R(3, 6), phase: R(0, 6.28), sink: R(0.7, 1.3), spread: R(-0.3, 1), land: R(HZ + LE + 0.03, Math.max(0.98, HZ + 0.3)), whole: rand() < 0.2, mark: rand() < 0.35, sl: Infinity };
-      for (let s = p.t0; s < T.end; s += 0.02) {
-        flight(p, s);
-        const k = grown(1, dolly(s)), sy = HZ + (fly[1] - HZ) * k;
-        if (sy >= p.land) { p.sl = s; settle(p, ROOT[0] + (fly[0] - ROOT[0]) * k, sy, dolly(s)); break; }
+
+    // The petals the breeze takes. They come off where the wind strikes the
+    // crown first, its outer left and upper edges, alone or a few at a time,
+    // each as a gust reaches it and the branch has bent: a moment after the
+    // gust's front, and staggered within each little burst. Each starts from
+    // rest and is carried along by the wind with its own weight, speed and
+    // response; a gust coming on lifts the lighter ones for a moment, and as
+    // the breeze dies they sink and scatter onto the water on the right. Their
+    // flights are worked out once here, as the crown's layer stands before the
+    // camera moves, every 1/30 story second.
+    const exposed = (x, y) => { // how open to the wind a spot of the crown is: 1 on its windward edge
+      for (const [d, e] of [[0.035, 1], [0.07, 0.55], [0.11, 0.25]]) if (!inCrown(x - d, y) || !inCrown(x - d * 0.6, y - d) || !inCrown(x, y - d)) return e;
+      return 0.04;
+    };
+    const reach = ROOT[0] + (Xc[cols - 1] - ROOT[0]) / grown(1, dolly(T.calm)) - 0.04; // the right edge of the view, late on
+    const carry = Math.max(0.35, Math.min(1, (reach + 0.45) / 1.05)); // a narrow screen gets a gentler wind, so the petals still come down in view
+    const STEP = 1 / 30, band = [];
+    for (let made = 0, n = Math.max(80, Math.min(1200, Math.round(area * 0.07))); made < n;) {
+      let ox = 0, oy = 0;
+      for (let tries = 0; tries < 200; tries++) { ox = R(-0.8, 0.3); oy = R(TOP - 0.01, 0.56); if (inCrown(ox, oy) && rand() < exposed(ox, oy)) break; }
+      const which = rand() * 2.45, [start, strength] = PULSES[which < 1 ? 0 : which < 1.6 ? 1 : 2];
+      const size = rand() < 0.35 ? 1 : 3 + ((rand() * 7) | 0), at = start + 0.3 + 0.35 * rand() + (ox + 0.85) * LAG; // after the branch has bent under this gust
+      for (let j = 0; j < size && made < n; j++, made++) {
+        const x = ox + R(-0.025, 0.025), y = oy + R(-0.02, 0.02), sr = at + 0.4 * rand() ** 2;
+        const p = tumbler({ x, y, sr, tau: R(0.25, 0.6), heft: R(0.75, 1.25) * (0.7 + 0.3 * strength), light: rand() < 0.5 ? R(0.3, 0.55) : R(0.05, 0.15), sink: R(0.2, 0.32),
+          land: R(HZ + LE + 0.03, Math.max(0.98, HZ + 0.3)), sl: Infinity });
+        let px = x + sway(x, y, sr, sr / SPEED), py = y, vx = 0, vy = 0;
+        const path = [px, py];
+        for (let s = sr; s < T.end; s += STEP) {
+          const u = local(px, s), g = wind(u), rise = Math.max(0, g - wind(u - 0.3)); // how fast the gust is coming on here
+          const tu = noise(px * 3 - s * 0.8 + sd, py * 3) - 0.5, tv = noise(px * 3 + 5, py * 3 - s * 0.8 + sd) - 0.5; // eddies
+          const ux = carry * (0.03 + 0.5 * g * p.heft * (1 + 0.7 * tu)), uy = p.sink * (1 - 0.9 * g) + 0.2 * g * tv - p.light * (rise * 2.2 + 0.28 * g);
+          vx += ((ux - vx) * STEP) / p.tau; vy += ((uy - vy) * STEP) / p.tau; px += vx * STEP; py += vy * STEP;
+          path.push(px, py);
+          const k = grown(1, dolly(s + STEP)), sy = HZ + (py - HZ) * k;
+          if (sy >= p.land) { p.sl = s + STEP; settle(p, ROOT[0] + (px - ROOT[0]) * k, sy, dolly(s + STEP)); break; }
+        }
+        p.path = Float32Array.from(path);
+        let best = 0, bd = Infinity; // the clump it came from, which grows a little barer once it has gone
+        clumps.forEach((q, m) => { const d = Math.hypot(q.x - x, q.y - y) - q.r; if (d < bd) { bd = d; best = m; } });
+        p.from = best;
+        band.push(p);
       }
-      band.push(p);
     }
-    function speck(x, y, p, beat, dark, pale) { // a petal at (x, y) in the frame
+    function speck(x, y, p, age, dark, pale) { // a petal at (x, y) in the frame, turning: face on it is pale, edge on darker and smaller
+      const a = smooth(0, 0.6, age) * p.amp, w = p.sw * age + p.ph;
+      x += a * Math.sin(w); y += a * 0.45 * Math.sin(2 * w); // swaying from side to side as it goes
       const c = Math.floor(colOf(x)), h = Math.floor(rowOf(y));
       if (c < 0 || c >= cols || h < 0 || h >= H2) return;
-      const i = h * cols + c, lit = kind[i] === LUNA, colour = lit ? dark : pale;
+      const turn = p.th + p.spin * age, f = Math.cos(turn), face = Math.abs(f), i = h * cols + c, lit = kind[i] === LUNA;
+      const colour = (lit ? dark : pale) - (face < 0.35 ? 2 : 0);
       paint[i] = colour;
       if (big) paint[(h ^ 1) * cols + c] = colour;
-      if (p.whole || p.mark) put(c, h >> 1, (p.whole ? WHOLE : PETAL)[beat & 3], lit ? colour - 3 : colour + 2, p.whole ? 1 : 0);
+      if (!p.mark && !p.whole) return;
+      const g = face > 0.7 ? (p.whole ? (f > 0 ? STAR : RING) : HIGH) : face > 0.35 ? (Math.sin(turn) > 0 ? TICK : COMMA) : f * Math.sin(turn) > 0 ? DASH : DOT;
+      put(c, h >> 1, g, lit ? colour - 3 : Math.min(BLOOM + BL - 1, colour + 2), p.whole && face > 0.7 ? 1 : 0);
     }
     function floating(p, [x, y], t) { // a petal lying on the water: a bigger mark nearer the camera
       const c = Math.floor(colOf(x)), h = Math.floor(rowOf(y)), near = (y - HZ) / 0.3;
       if (c < 0 || c >= cols || h < 0 || h >= H2) return;
       paint[h * cols + c] = bloom(near > 0.5 ? 11 : near > 0.2 ? 10 : 8);
-      if (near > 0.4) put(c, h >> 1, near > 0.65 && p.whole ? RING : Math.sin(t * 1.7 + p.phase) > 0 ? DASH : COMMA, bloom(12), near > 0.65 ? 1 : 0);
+      if (near > 0.4) put(c, h >> 1, near > 0.65 && p.whole ? RING : Math.sin(t * 1.7 + p.ph) > 0 ? DASH : COMMA, bloom(12), near > 0.65 ? 1 : 0);
+    }
+    function strip(s) { // how bare each clump is by story time s
+      bare.fill(0);
+      for (const p of band) if (s >= p.sr) bare[p.from] = Math.min(0.7, bare[p.from] + 0.14);
     }
     function drawPetals(s, t, cz, k) {
       for (const p of floaters) {
@@ -608,14 +616,15 @@ const MoonBlossom = (() => {
         const a = t - p.t0;
         if (a < 0) continue;
         if (t >= p.tl) { const w = onWater(p.X, p.Z - 0.004 * (t - p.tl), cz); if (w) floating(p, w, t); continue; }
-        speck(ROOT[0] + (p.x + p.dx * a + 0.008 * Math.sin(a * p.freq + p.phase) - ROOT[0]) * k, HZ + (p.y + p.fall * a - HZ) * k, p, (a * 3 + p.phase) | 0, bloom(6), bloom(11));
+        const e = ease(a, 0.3);
+        speck(ROOT[0] + (p.x + p.dx * e - ROOT[0]) * k, HZ + (p.y + p.fall * e - HZ) * k, p, a * SPEED * 0.5, bloom(6), bloom(11));
       }
       for (const p of band) {
-        if (s < p.t0) continue;
+        if (s < p.sr) continue;
         if (s >= p.sl) { const w = onWater(p.X, p.Z - (0.004 * (s - p.sl)) / SPEED, cz); if (w) floating(p, w, t); continue; }
-        flight(p, s);
-        const tint = p.phase > 3 ? 1 : 0;
-        speck(ROOT[0] + (fly[0] - ROOT[0]) * k, HZ + (fly[1] - HZ) * k, p, ((s - p.t0) * 2 + p.phase) | 0, bloom(6 + tint), bloom(10 + tint));
+        const f = Math.max(0, Math.min(p.path.length / 2 - 1.001, (s - p.sr) / STEP)), i = f | 0, j = 2 * i;
+        const x = lerp(p.path[j], p.path[j + 2], f - i), y = lerp(p.path[j + 1], p.path[j + 3], f - i), tint = p.ph > 3 ? 1 : 0;
+        speck(ROOT[0] + (x - ROOT[0]) * k, HZ + (y - HZ) * k, p, s - p.sr, bloom(6 + tint), bloom(10 + tint));
       }
     }
 
@@ -640,13 +649,21 @@ const MoonBlossom = (() => {
     // its front bowed forward, petals racing ahead of it. Under its leading
     // edge the picture is dragged along to the right; behind it the petals
     // close up solid and the picture is gone; then they thin out, and what is
-    // left behind them is the page.
+    // left behind them is the page. The band is made of single petals, each
+    // with its own speed, height and drift, swaying and turning like the
+    // petals of the breeze, so it streams and spreads rather than sliding.
     const DEEP = 0.8, yMid = (Yh[0] + Yh[H2 - 1]) / 2, yHalf = (Yh[H2 - 1] - Yh[0]) / 2;
+    const START = Xc[0] - 0.05, RUN = Xc[cols - 1] + DEEP + 0.25 - START, FLY = RUN / (T.end - T.hand);
+    const bow = (y) => 0.22 * ((y - yMid) / yHalf) ** 2;
     const qs = new Float32Array(N); // how far behind the front edge each half cell is
+    const gale = [];
+    for (let i = 0, n = Math.round(0.45 * (DEEP + 0.5) * FW * H2); i < n; i++) {
+      gale.push(tumbler({ q: R(-0.4, DEEP + 0.1), y: R(Yh[0] - 0.05, Yh[H2 - 1] + 0.05), v: R(-0.12, 0.12), fall: R(-0.02, 0.06), cut: rand(), shade: (rand() * 4) | 0 }));
+    }
     function drawHandover(s) {
-      const since = s - T.hand, front = lerp(Xc[0] - 0.05, Xc[cols - 1] + DEEP + 0.25, since / (T.end - T.hand));
+      const since = s - T.hand, front = START + RUN * (since / (T.end - T.hand));
       for (let h = 0; h < H2; h++) {
-        const y = Yh[h], edge = front - 0.22 * ((y - yMid) / yHalf) ** 2, speed = 0.7 + 0.5 * hash(h, 3);
+        const y = Yh[h], edge = front - bow(y);
         for (let c = cols - 1; c >= 0; c--) { // right to left, so the picture can be dragged from cells not yet touched
           const p = h * cols + c, q0 = edge - Xc[c];
           if (q0 < -0.06) { qs[p] = -1; continue; }
@@ -655,12 +672,9 @@ const MoonBlossom = (() => {
           if (q <= 0) continue;
           if (q > 0.26) paint[p] = 0;
           else if (q > 0.04) { const from = c - Math.round((q - 0.04) ** 2 * FW * 1.6); if (from >= 0) paint[p] = paint[h * cols + from]; }
-          const dense = smooth(0, 0.14, q) * (1 - smooth(0.42, DEEP, q)), g = hash(Math.floor((Xc[c] - speed * since) * FW), h + 777);
-          if (g < dense * 0.45) paint[p] = bloom(9 + ((g * 97) % 4 | 0));
         }
       }
       for (let r = 0; r < rows; r++) {
-        const speed = 0.9 + 0.6 * hash(r, 5);
         for (let c = cols - 1; c >= 0; c--) {
           const i = r * cols + c, q = qs[(2 * r + 1) * cols + c];
           if (q <= 0) continue;
@@ -668,9 +682,13 @@ const MoonBlossom = (() => {
           else if (q > 0.04) { const from = c - Math.round((q - 0.04) ** 2 * FW * 1.6); if (from >= 0) { glyph[i] = glyph[i - c + from]; ink[i] = ink[i - c + from]; bold[i] = bold[i - c + from]; } }
           const cover = smooth(0.08, 0.24, q) * (1 - smooth(0.36, 0.62, q));
           wash[i] = cover > 0.04 ? FLOOD + Math.max(1, Math.min(FL, Math.round(cover * FL))) : 0;
-          const dense = smooth(0, 0.14, q) * (1 - smooth(0.42, DEEP, q)), slot = Math.floor((Xc[c] - speed * since) * FW * 0.8), g = hash(slot, r + 999);
-          if (g < dense * 0.4) put(c, r, g < 0.12 ? WHOLE[slot & 3] : PETAL[(slot + Math.floor(s * 6)) & 3], bloom(g < 0.12 ? 7 + (slot & 3) : 10 + (slot % 3)), g < 0.06 ? 1 : 0);
         }
+      }
+      for (const p of gale) { // each petal keeps its place in the band but for its own speed and drift
+        const x = front - p.q + p.v * FLY * since, y = p.y + p.fall * since, q = front - bow(y) - x;
+        const dense = q < 0 ? 0.25 * smooth(-0.35, 0, q) : smooth(0, 0.14, q) * (1 - smooth(0.42, DEEP, q));
+        if (p.cut >= dense) continue;
+        speck(x, y, p, since + p.ph, bloom(9 + p.shade), bloom(9 + p.shade));
       }
     }
 
@@ -681,7 +699,7 @@ const MoonBlossom = (() => {
         if (t >= LENGTH) return this; // over: nothing is left on the page
         const s = t * SPEED, cz = dolly(s), k = grown(1, cz); // s: where that is in the story
         drawSky(cz); drawMoon(cz); drawWater(t, cz);
-        drawWood(TWIGS, s, t, k); drawCrown(s, t, k); drawWood(MAIN, s, t, k); drawIslet(k);
+        strip(s); drawWood(TWIGS, s, t, k); drawCrown(s, t, k); drawWood(MAIN, s, t, k); drawIslet(k);
         const kM = grown(DMOON, cz), mx = ROOT[0] + (MOON[0] - ROOT[0]) * kM, my = HZ + (MOON[1] - HZ) * kM, mr = MOON[2] * kM;
         woodGlyphs(Math.floor(rowOf(toY(0.45, k)) / 2), Math.ceil(rowOf(toY(0.72, k)) / 2), (c, r) => Math.hypot(Xc[c] - mx, yOfRow(r) - my) < mr * 1.05);
         drawRibbons(t, k); drawStars(t, cz); drawGold(t, cz);
@@ -695,7 +713,7 @@ const MoonBlossom = (() => {
   // Play it on the stage. Resolves when it has finished. `seed` changes the
   // details, not the layout: the clumps of blossom, the stars, the petals;
   // `freezeAt` holds one moment (in seconds) on screen instead of playing.
-  // Reduced motion holds the band of petals crossing the moon.
+  // Reduced motion holds the petals streaming across the moon.
   const film = { length: LENGTH, still: 7.2 / SPEED, createScene };
   return { play: (options) => AsciiStage.play(film, options), createScene };
 })();
