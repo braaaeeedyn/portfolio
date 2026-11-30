@@ -5,23 +5,28 @@
  *   <script src="gold-ribbon.js"></script>
  *   <script>GoldRibbon.play().then(showThePage);</script>
  *
- * An ink-wash painting on grey paper that fades into mist at all four edges.
+ * An ink-wash landscape on grey paper that runs to every edge of the screen.
  * A large, soft orange sun sits low over sharp grey peaks, with bands of pink
  * cloud across and under it, and a pale river winds through the valley below.
  * On a tall dark cliff at the right a figure in grey robes sits cross-legged,
- * seen from behind, facing the sun, beside a twisted pine. A thin ribbon of
+ * seen from behind, facing the sun, beside a twisted pine. Round them, range
+ * behind range of peaks fades into the haze, clusters of rock spires stand in
+ * mist, a sea of cloud fills the depths, and dark rocks with pines frame the
+ * near corners; billowing clouds cross the sky. A thin ribbon of
  * gold light runs from the foot of the cliff up its face, coils round the
  * pine's trunk and rises over its crown; pulses of light run up it and sparks
  * drift off it. While the camera pushes slowly in, the ribbon brightens and
  * its pulses quicken; its top end comes apart into a loose cloud of sparks
  * above the tree, and they drift down round the figure like fireflies and go
- * out one by one. Then the mist at the edges drifts back in over everything,
- * the ribbon's gold last, and thins away to the page. Five seconds (LENGTH).
+ * out one by one. Then mist rolls in from the edges of the screen over
+ * everything, the ribbon's gold last, and thins away to the page. Five
+ * seconds (LENGTH).
  *
  * The painting is set out in painting heights: x across from its middle, y
  * down from its top. The camera moves straight toward the figure and the
- * pine, so each layer (the sky, the land, the mist in the valley, the cliff
- * with its figure and pine, the mist at the edges) grows about that point at
+ * pine, so each layer (the sky, the far ranges, the mist in the valley, the
+ * spires in the middle distance, the sea of cloud, the cliff with its figure
+ * and pine and the near rocks, the closing mist) grows about that point at
  * its own pace, the nearer the faster. Each layer is painted once, as
  * lightness, warmth and cover, and read through the camera every frame (the
  * figure, only a few cells across, is drawn every frame from its shapes at
@@ -60,14 +65,16 @@ const GoldRibbon = (() => {
   const TREMBLE = 0.3;  // seconds between twitches of the pine's needles
 
   // The painting, in painting heights: x across from its middle, y down from
-  // its top. It is 2:3, so x runs from -1/3 to 1/3.
+  // its top. Its heart, the reference's 2:3 frame, runs from x -1/3 to 1/3;
+  // a wider screen sees the world on either side.
   const SUN = [-0.082, 0.299, 0.049];  // across, down, radius
   const DISC = [-0.087, 0.33, 0.012];  // the smaller, brighter disc at its lower edge
   const FOCUS = [0.15, 0.4];           // what the camera pushes toward: between the figure and the pine
   const PUSH = 0.2;                    // the figure and the pine end the clip 1.2 times their first size
   // How far off each layer is, in distances to the cliff. As the camera comes
   // on, each grows about FOCUS, the nearer the faster. The sky does not grow.
-  const LAND = 4, VALLEY = 2.5, EDGE = 0.8;
+  const LAND = 4, VALLEY = 2.5, MIDDLE = 2, BELOW = 1.5, EDGE = 0.8;
+  const SEA_DRIFT = 0.008; // painting heights a second the sea of cloud below drifts right
   const zoom = (s) => 1 + PUSH * clamp01((s - T.push) / (T.clip - T.push)); // at constant speed, ending at T.clip
   const grown = (z, D) => D / (D - 1 + 1 / z); // how much larger a layer D times as far off as the cliff is
 
@@ -191,7 +198,7 @@ const GoldRibbon = (() => {
 
   const [BAR, SLASH, BACK, LOW, DASH, HIGH, TICK, COMMA, DOT, STAR, PLUS, WAVE, CARET, VEE, QUOTE, COLON, BANG, SEMI, EQ, OPEN, SHUT] = code("|/\\_-'`,.*+~^v\":!;=()");
   // What a texel of a layer is, for the characters drawn on it.
-  const ROCK = 1, LEDGE = 2, LEAF = 3, BARK = 4, NEEDLE = 5, ROBE = 6, HAIR = 7, LIT = 8, DIM = 9, SLOPE = 10, PINE = 11, WATER = 12, GLEAM = 13, CLOUD = 14;
+  const ROCK = 1, LEDGE = 2, LEAF = 3, BARK = 4, NEEDLE = 5, ROBE = 6, HAIR = 7, LIT = 8, DIM = 9, SLOPE = 10, PINE = 11, WATER = 12, GLEAM = 13, CLOUD = 14, CREST = 15;
 
   // A polyline of [x, y] points read as a function: the y where it crosses x
   // (a = 0), or the x where it crosses y (a = 1). Level beyond its ends.
@@ -252,13 +259,13 @@ const GoldRibbon = (() => {
   function createScene({ cols, rows, aspect = 2, seed = 1 }) {
     const H2 = rows * 2, N = cols * H2, cells = cols * rows;
     const glyph = new Uint8Array(cells), ink = new Uint8Array(cells), bold = new Uint8Array(cells), wash = new Uint8Array(cells), paint = new Uint8Array(N);
-    // The painting fills the height with a little mist above and below, or on
-    // a tall screen the width; a wider screen sees more of the world to the sides.
+    // The painting fills the height, with a little more sky above and cloud
+    // below, or on a tall screen the width; a wider screen sees more of the world to the sides.
     const FH = Math.max(6, Math.min(H2 * 0.9, (cols * 2.85) / aspect)); // half rows to a painting height
     const FW = (FH * aspect) / 2; // columns to a painting height
     const X = Float32Array.from({ length: cols }, (_, c) => (c + 0.5 - cols / 2) / FW); // where each column is in the painting, before the push
     const Y = Float32Array.from({ length: H2 }, (_, h) => 0.5 + (h + 0.5 - rows) / FH); // and each half row
-    const xHalf = cols / 2 / FW, yBot = 0.5 + rows / FH;
+    const xHalf = cols / 2 / FW, yTop = 0.5 - rows / FH, yBot = 0.5 + rows / FH; // how far the screen reaches, before the push
     const colOf = (x, k) => cols / 2 + (FOCUS[0] + (x - FOCUS[0]) * k) * FW; // where a point of a layer grown k times lands: a column
     const rowOf = (y, k) => (rows + (FOCUS[1] - 0.5 + (y - FOCUS[1]) * k) * FH) / 2; // and a row
     const fx0 = colOf(FOCUS[0], 1), fy0 = rowOf(FOCUS[1], 1) * 2; // the point the camera comes toward, on the screen: a column and a half row
@@ -295,14 +302,15 @@ const GoldRibbon = (() => {
     const thr = new Float32Array(N);
     for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) thr[p] = ((BAYER[(h & 3) * 4 + (c & 3)] + 0.5) / 16 + 0.5 * hash(c, h + 7)) % 1;
 
-    // The sky: paper, the sun and the warm light round it, too far off to
-    // grow as the camera comes on. `disc` is how much of each half cell the
-    // small bright disc covers, and `sunny` how near the sun it is.
+    // The sky: paper, washed a little darker toward the top, the sun and the
+    // warm light round it, too far off to grow as the camera comes on. `disc`
+    // is how much of each half cell the small bright disc covers, and `sunny`
+    // how near the sun it is.
     const skyL = new Float32Array(N), skyW = new Float32Array(N), disc = new Float32Array(N), sunny = new Float32Array(N);
     for (let h = 0, p = 0; h < H2; h++) for (let c = 0; c < cols; c++, p++) {
       const x = X[c], y = Y[h], d = Math.hypot(x - SUN[0], y - SUN[1]), out = Math.max(0, d - SUN[2]);
-      let L = 0.645 + 0.06 * Math.exp(-out / 0.06) + 0.014 * (noise(x * 70 + 9, y * 70) - 0.5) + 0.012 * (noise(x * 9, y * 9 + 4) - 0.5);
-      let W = 0.62 * Math.exp(-out / 0.045);
+      let L = 0.645 + 0.06 * Math.exp(-out / 0.06) - 0.07 * smooth(0.3, -0.25, y) + 0.014 * (noise(x * 70 + 9, y * 70) - 0.5) + 0.012 * (noise(x * 9, y * 9 + 4) - 0.5) + 0.03 * (noise(x * 2.2 + 5, y * 2.6 + 3) - 0.5);
+      let W = 0.62 * Math.exp(-out / 0.045) + 0.12 * Math.exp(-out / 0.25);
       const inSun = clamp01((SUN[2] - d) * FH + 0.5); // the disc, paler toward its foot
       if (inSun > 0) { L = lerp(L, 0.74 + 0.12 * clamp01((y - SUN[1] + SUN[2]) / (2 * SUN[2])), inSun); W = lerp(W, 1, inSun); }
       skyL[p] = L; skyW[p] = W;
@@ -339,65 +347,132 @@ const GoldRibbon = (() => {
     const kindAt = (Ly, x, y) => { const k = texel(Ly, x, y); return k < 0 || Ly.A[k] < 0.9 ? 0 : Ly.M[k]; };
     const valueAt = (Ly, x, y) => { const k = texel(Ly, x, y), a = k < 0 ? 0 : Ly.A[k]; return a > 0 ? [Ly.L[k] / a, Ly.W[k] / a] : [0, 0]; };
 
-    // ---- The clouds: bands of billows lit from the sun above them, warmest
-    // and brightest nearest it. They drift right, so the layer runs on past
-    // the left of the screen.
-    const CL = layer(-xHalf - DRIFT * LENGTH - 0.05, 0.3, xHalf + 0.05, 0.45, FH * 1.25);
+    // ---- The clouds: bands of billows lit from above, warm and bright near
+    // the sun and greyer away from it. The painting's own bands lie across and
+    // under the sun; more run along the horizon to either side, banks of two
+    // or three rows stand higher up the sky, and long thin streaks cross it.
+    // They drift right, so the layer runs on past the left of the screen.
+    const CL = layer(-xHalf - DRIFT * LENGTH - 0.05, yTop - 0.03, xHalf + 0.05, 0.47, FH * 1.25);
     {
-      const R = chance(1), bands = CLOUDS.map((b) => b.slice());
-      for (let x = 0.42; x < xHalf + 0.1; x += R(0.15, 0.3)) bands.push([R(0.37, 0.43), R(0.01, 0.018), x, x + R(0.1, 0.22), R(0.05, 0.07)]); // and farther out, fainter
-      for (let x = -0.42; x > -xHalf - 0.2; x -= R(0.15, 0.3)) bands.push([R(0.37, 0.43), R(0.01, 0.018), x - R(0.1, 0.22), x, R(0.05, 0.07)]);
+      const bands = CLOUDS.map((b) => [...b, 0.13]), streaks = []; // each band: [foot, tall, from, to, wide, how grey its foot gets]
+      for (const dir of [-1, 1]) { // each side on its own streams of chance, outward from the middle
+        let R = chance(dir < 0 ? 11 : 12);
+        for (let x = dir * 0.42; Math.abs(x) < xHalf + 0.15; x += dir * R(0.12, 0.26)) {
+          const w = R(0.1, 0.24);
+          bands.push([R(0.37, 0.44), R(0.01, 0.02), dir < 0 ? x - w : x, dir < 0 ? x : x + w, R(0.05, 0.07), 0.16]);
+        }
+        R = chance(dir < 0 ? 13 : 14);
+        for (let x = dir * R(0.34, 0.46); Math.abs(x) < xHalf + 0.35; x += dir * R(0.38, 0.6)) {
+          const foot = R(Math.max(yTop + 0.12, -0.15), 0.25), wide = R(0.05, 0.09), rowsOf = R(0, 1) < 0.4 ? 2 : 3;
+          if (Math.abs(x - SUN[0]) < 0.26 && foot > 0.12) continue; // never over the sun
+          let w = R(0.07, 0.13);
+          for (let k = 0; k < rowsOf; k++, w *= R(1.3, 1.6)) bands.push([foot + 0.05 * k, R(0.045, 0.075) * (k ? 0.8 : 1), x - w + R(-0.04, 0.04), x + w + R(-0.04, 0.04), wide, 0.24]);
+        }
+        R = chance(dir < 0 ? 15 : 16);
+        for (let x = dir * R(0.1, 0.3); Math.abs(x) < xHalf + 0.35; x += dir * R(0.25, 0.5)) {
+          const y = R(Math.max(yTop + 0.03, -0.25), 0.3), w = R(0.12, 0.3);
+          if (Math.abs(x - SUN[0]) > w + 0.1 || y < 0.18) streaks.push([x, y, w, R(0.009, 0.016)]); // never across the sun
+        }
+      }
       bands.sort((a, b) => a[0] - b[0]); // the lower ones, nearer, in front
-      for (const [b, [foot, tall, from, to, wide]] of bands.entries()) {
+      const lightOf = (x, y, dn, grey) => { // a cloud's lightness and warmth: lit at the top, greyer down to its foot
+        const near = Math.exp(-Math.hypot(x - SUN[0], (y - SUN[1]) * 1.4) / 0.15), away = smooth(0.25, 0.8, Math.abs(x - SUN[0]) + 0.6 * Math.max(0, SUN[1] - 0.05 - y));
+        put[0] = 0.75 + 0.08 * near - grey * dn; put[1] = (0.5 + 0.48 * near) * (1 - 0.45 * dn) * (1 - 0.85 * away); put[2] = CLOUD;
+      };
+      for (const [x0, y0, w, th] of streaks) {
+        stamp(CL, x0 - w, y0 - th - 0.02, x0 + w, y0 + th + 0.02, (x, y) => {
+          const u = (x - x0) / w, mid = y0 + 0.012 * (noise(x * 7, y0 * 40) - 0.5), half = th * Math.sqrt(Math.max(0, 1 - u * u)) * (0.6 + 0.8 * noise(x * 20, y0 * 30));
+          if (half <= 0) return 0;
+          lightOf(x, y, clamp01((y - mid) / half + 0.4), 0.16);
+          return 0.9 * clamp01((half - Math.abs(y - mid)) * CL.res + 0.5);
+        });
+      }
+      for (const [b, [foot, tall, from, to, wide, grey]] of bands.entries()) {
         stamp(CL, from - 0.04, foot - tall * 1.1, to + 0.04, foot + 0.004, (x, y) => {
           const k = (x - from) / wide + b * 0.37, i = Math.floor(k), f = k - i;
           const top = foot - tall * (0.3 + 0.7 * (0.55 + 0.45 * hash(i, b + 40)) * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2)));
           if (y < top - 1 / CL.res) return 0;
           const ends = smooth(from - 0.04, from + 0.03, x) * (1 - smooth(to - 0.03, to + 0.04, x));
-          const near = Math.exp(-Math.hypot(x - SUN[0], (y - SUN[1]) * 1.4) / 0.15), far = smooth(0.3, 0.6, Math.abs(x));
-          const dn = clamp01((y - top) / Math.max(1e-4, foot - top)); // 0 at the lit top of a billow, 1 at the foot of the band
-          put[0] = 0.73 + 0.1 * near - 0.09 * dn - 0.03 * far; put[1] = (0.5 + 0.48 * near) * (1 - 0.45 * dn) * (1 - 0.5 * far); put[2] = CLOUD;
-          return clamp01((y - top) * CL.res + 0.5) * (1 - smooth(foot - 0.003, foot + 0.003, y)) * ends * (0.95 - 0.35 * far);
+          lightOf(x, y, clamp01((y - top) / Math.max(1e-4, foot - top)), grey); // 0 at the lit top of a billow, 1 at the foot of the band
+          return clamp01((y - top) * CL.res + 0.5) * (1 - smooth(foot - 0.003, foot + 0.003, y)) * ends * 0.95;
         });
       }
     }
 
-    // ---- The land, farthest first: sharp far peaks, the tallest under the
-    // sun, lit warm on the flanks turned to it and cut by gullies running down
-    // from their summits, each fading into the mist below; the dark mountain
-    // on the left, rocky and streaked; the banks of the valley; the pale river
-    // between them, with a streak of the sun's light in it. Small pines stand
-    // in groups on the mountain and the banks. Past the sides of the painting
-    // the far peaks and the mountain go on, fainter, with a low ridge far off
-    // to the right, and the nearer ground fades out.
-    const LD = layer(-xHalf - 0.03, 0.33, xHalf + 0.03, yBot + 0.02, FH * 1.15);
+    // A small pine, narrow and layered, `tall` high from its foot, dark (L) against what it stands on.
+    const conifer = (Ly, x, foot, tall, L) => {
+      const w = tall * 0.3;
+      stamp(Ly, x - w, foot - tall, x + w, foot + 0.004, (px, py) => {
+        const up = (foot - py) / tall;
+        if (up < -0.2 || up > 1) return 0;
+        const half = Math.max(0.0015, w * (1 - up) * (0.7 + 0.3 * Math.abs(Math.sin(up * 10))));
+        put[0] = L; put[1] = 0; put[2] = PINE;
+        return clamp01((half - Math.abs(px - x)) * Ly.res + 0.5);
+      });
+    };
+    // A crest the painting gives, run on past its side (dir) from `from` to
+    // beyond the edge of the screen through points `step` apart at heights
+    // between lo and hi, on its own stream of chance.
+    const runOn = (pts, dir, from, lo, hi, step0, step1, k) => {
+      const R = chance(k), out = pts.filter(([x]) => (dir < 0 ? x >= from : x <= from));
+      for (let x = from; Math.abs(x) < xHalf + 0.1; ) {
+        x += dir * R(step0, step1);
+        const p = [x, R(lo, hi)];
+        if (dir < 0) out.unshift(p); else out.push(p);
+      }
+      return out;
+    };
+
+    // ---- The land, farthest first: a pale range of peaks far off behind
+    // everything; sharp far peaks, the tallest under the sun, lit warm on the
+    // flanks turned to it and cut by gullies running down from their summits,
+    // each fading into the mist below, the painting's own in the middle and
+    // more as strong to either side; the dark mountain on the left and a far
+    // ridge on the right, rocky and streaked; the banks of the valley, and a
+    // lower ridge right of the cliff; the pale river between the banks, with
+    // a streak of the sun's light in it. Small pines stand in groups on the
+    // mountain, the ridges and the banks, with gaps between.
+    const LD = layer(-xHalf - 0.03, 0.3, xHalf + 0.03, yBot + 0.02, FH * 1.15);
     {
-      const R = chance(2), peaks = PEAKS.map((p) => [...p, 1]);
-      for (let x = -0.42; x > -xHalf - 0.15; x -= R(0.06, 0.16)) peaks.push([x, R(0.38, 0.52), R(0.7, 1.2), R(0.7, 1.2), 0.6 - 0.32 * smooth(0.4, 1.0, -x)]);
-      for (let x = 0.42; x < xHalf + 0.15; x += R(0.06, 0.16)) peaks.push([x, R(0.39, 0.52), R(0.7, 1.2), R(0.7, 1.2), 0.6 - 0.32 * smooth(0.4, 1.0, x)]);
-      peaks.sort((a, b) => a[1] - b[1]); // the higher the summit, the farther off: those are painted first
+      // [x of the summit, its height, the slopes of its flanks, how strongly it shows, how far off (2 for the pale range)]
+      const peaks = PEAKS.map((p) => [...p, 1, 1]);
+      for (const dir of [-1, 1]) {
+        let R = chance(dir < 0 ? 21 : 22);
+        for (let x = dir * R(0.44, 0.52); Math.abs(x) < xHalf + 0.2; x += dir * R(0.2, 0.4)) { // massifs: a main peak with lesser ones on its shoulders
+          const top = R(0.35, 0.45), strength = R(0.72, 1);
+          peaks.push([x, top, R(0.85, 1.3), R(0.85, 1.3), strength, 1]);
+          for (let n = Math.floor(R(1, 4)); n > 0; n--) peaks.push([x + R(-1, 1) * R(0.04, 0.12), top + R(0.025, 0.08), R(0.8, 1.3), R(0.8, 1.3), strength * R(0.85, 1), 1]);
+        }
+        R = chance(dir < 0 ? 23 : 24);
+        for (let x = dir * R(0, 0.05); Math.abs(x) < xHalf + 0.15; x += dir * R(0.035, 0.09)) peaks.push([x, R(0.4, 0.47), R(0.5, 0.9), R(0.5, 0.9), R(0.3, 0.45), 2]);
+      }
+      peaks.sort((a, b) => b[5] - a[5] || a[1] - b[1]); // the pale range first, then the higher the summit, the farther off
       const crest = (pts, j) => (x) => (x < pts[0][0] || x > pts[pts.length - 1][0] ? Infinity : across(pts, x, 0) + 0.03 * (noise(x * 25, j) - 0.5) + 0.012 * (noise(x * 80, j + 1) - 0.5));
-      const mount = crest(MOUNT, 11), bankL = crest(BANK_L, 13), bankR = crest(BANK_R, 15), farR = crest(FAR_R, 17);
+      const mount = crest(runOn(MOUNT, -1, -0.46, 0.49, 0.6, 0.07, 0.16, 25), 11), bankL = crest(runOn(BANK_L, -1, -0.56, 0.64, 0.74, 0.08, 0.18, 26), 13);
+      const bankR = crest(BANK_R, 15), farR = crest(runOn(FAR_R, 1, 0.55, 0.53, 0.6, 0.08, 0.17, 27), 17), ridgeR = crest(runOn([[0.27, 0.72]], 1, 0.27, 0.64, 0.75, 0.06, 0.15, 28), 19);
       // The outlines depend only on x: work each out once for every column of texels.
       const column = (f) => Float32Array.from({ length: LD.w }, (_, i) => f(LD.x0 + (i + 0.5) / LD.res));
       const tops = peaks.map(([px, py, sl, sr]) => column((x) => py + Math.abs(x - px) * (x < px ? sl : sr) + 0.005 * (noise(x * 90, py * 40) - 0.5) + 0.0025 * (noise(x * 300, py * 60) - 0.5)));
-      const [farTop, mountTop, bankLTop, bankRTop] = [farR, mount, bankL, bankR].map(column);
-      stamp(LD, -xHalf - 0.03, 0.33, xHalf + 0.03, yBot + 0.02, (x, y) => {
+      const [farTop, mountTop, bankLTop, bankRTop, ridgeRTop] = [farR, mount, bankL, bankR, ridgeR].map(column);
+      const fadeOf = (peak) => (peak[5] > 1 ? 0.13 : 0.22); // how far below its summit a peak has faded into the mist
+      const showing = Array.from({ length: LD.w }, (_, i) => peaks.map((_, k) => k).filter((k) => tops[k][i] < peaks[k][1] + fadeOf(peaks[k]))); // the peaks seen at all in each column, farthest first
+      stamp(LD, -xHalf - 0.03, 0.3, xHalf + 0.03, yBot + 0.02, (x, y) => {
         let L = 0, W = 0, a = 0, m = 0;
         const over = (b, l, w, kind) => { if (b <= 0) return; L = L * (1 - b) + l * b; W = W * (1 - b) + w * b; a = a * (1 - b) + b; if (b > 0.5) m = kind; };
         const i = Math.round((x - LD.x0) * LD.res - 0.5); // the column of texels
-        for (let k = 0; k < peaks.length; k++) {
-          const top = tops[k][i];
-          if (y < top - 1 / LD.res || y > peaks[k][1] + 0.22) continue; // above it, or below where it has faded into the mist
-          const [px, py, , , far] = peaks[k], dx = x - px, drop = y - py, lit = (SUN[0] - px) * dx > 0; // the flank toward the sun
+        for (const k of showing[i]) {
+          const top = tops[k][i], peak = peaks[k], fades = fadeOf(peak);
+          if (y < top - 1 / LD.res || y > peak[1] + fades) continue; // above it, or below where it has faded into the mist
+          const [px, py, , , far] = peak;
+          const dx = x - px, drop = y - py, lit = (SUN[0] - px) * dx > 0; // the flank toward the sun
           const gully = noise(Math.atan2(dx, drop + 0.015) * 11 + px * 50, drop * 7) - 0.5; // ridges and gullies fanning down from the summit
           const rim = 1 - smooth(0, 0.007, y - top);
           const l = lit ? 0.79 - 0.1 * smooth(0, 0.15, drop) + 0.12 * gully - 0.02 * rim : 0.5 + 0.07 * smooth(0, 0.15, drop) + 0.07 * gully - 0.1 * rim;
-          const w = lit ? (0.4 + 0.55 * Math.exp(-Math.hypot(x - SUN[0], y - SUN[1]) / 0.13)) * (1 - smooth(0.02, 0.17, drop)) * smooth(-0.2, 0.05, gully) : 0;
-          const b = clamp01((y - top) * LD.res + 0.5) * (1 - smooth(0.09, 0.22, drop)) * Math.min(1, far * 1.3);
-          over(b, lerp(0.66, l, far), w * far, lit ? LIT : DIM);
+          const w = lit ? (0.4 * Math.exp(-Math.abs(px - SUN[0]) / 0.7) + 0.55 * Math.exp(-Math.hypot(x - SUN[0], y - SUN[1]) / 0.13)) * (1 - smooth(0.02, 0.17, drop)) * smooth(-0.2, 0.05, gully) : 0;
+          const b = clamp01((y - top) * LD.res + 0.5) * (1 - smooth(fades * 0.4, fades, drop)) * Math.min(1, 0.6 + far);
+          over(b, lerp(0.64, l, far), w * far, lit ? LIT : DIM);
         }
-        // the mountain, the banks and the far ridge: ink at their crests, warm
+        // the mountain, the ridges and the banks: ink at their crests, warm
         // where the light catches them, streaked, and paling into the mist below
         const ground = (t, L0, L1, deep, warm, fade) => {
           if (y < t - 1 / LD.res || fade <= 0) return;
@@ -406,10 +481,11 @@ const GoldRibbon = (() => {
           const l = L0 + (L1 - L0) * smooth(0, 0.1, d) + 0.12 * streak - 0.08 * (1 - smooth(0, 0.007, d));
           over(b, lerp(0.64, l, fade), warm * fade * (1 - smooth(0.002, 0.03, d)) * smooth(-0.1, 0.15, streak), SLOPE);
         };
-        ground(farTop[i], 0.5, 0.58, 0.12, 0, 0.55 * smooth(0.28, 0.4, x) * (1 - 0.4 * smooth(0.5, 1.1, x)));
-        ground(mountTop[i], 0.34, 0.5, 0.2, 0.32, 1 - 0.62 * smooth(0.3, 0.9, -x));
+        ground(farTop[i], 0.44, 0.56, 0.12, 0.12, 0.85 * smooth(0.28, 0.4, x));
+        ground(mountTop[i], 0.34, 0.5, 0.2, 0.32, 1);
+        ground(ridgeRTop[i], 0.3, 0.46, 0.22, 0.15, smooth(0.27, 0.34, x));
         const rx = across(RIVER, y, 1), rw = across(RIVER_W, y, 1);
-        if (x < rx) ground(bankLTop[i], 0.28, 0.45, 0.26, 0.25, 1 - smooth(0.34, 0.6, -x)); else ground(bankRTop[i], 0.3, 0.46, 0.26, 0, 1);
+        if (x < rx) ground(bankLTop[i], 0.28, 0.45, 0.26, 0.25, 1); else ground(bankRTop[i], 0.3, 0.46, 0.26, 0, 1);
         if (y > 0.64) {
           const b = clamp01((rw - Math.abs(x - rx)) * LD.res + 0.5) * smooth(0.64, 0.69, y);
           const streak = Math.abs(x - rx + 0.002) < 0.003 + 0.007 * smooth(0.72, 0.95, y) && noise(y * 120, 7) > 0.35;
@@ -419,30 +495,129 @@ const GoldRibbon = (() => {
         put[0] = L / a; put[1] = W / a; put[2] = m;
         return a;
       });
-      // Small pines in groups on the mountain and the banks, narrow and layered, dark against the ground they stand on.
-      const pine = (x, foot, tall) => {
-        const w = tall * 0.3, fade = 1 - smooth(0.36, 0.5, Math.abs(x));
-        stamp(LD, x - w, foot - tall, x + w, foot + 0.004, (px, py) => {
-          const up = (foot - py) / tall;
-          if (up < -0.2 || up > 1) return 0;
-          const half = Math.max(0.0015, w * (1 - up) * (0.7 + 0.3 * Math.abs(Math.sin(up * 10))));
-          put[0] = 0.2; put[1] = 0; put[2] = PINE;
-          return clamp01((half - Math.abs(px - x)) * LD.res + 0.5) * fade;
-        });
-      };
-      for (const [line, x0, x1] of [[mount, -0.44, -0.1], [bankL, -0.42, -0.18], [bankR, -0.13, -0.01]]) {
-        for (let x = x0 + R(0, 0.03); x < x1; x += R(0.035, 0.075)) {
-          for (let k = Math.floor(R(1, 4.5)); k > 0; k--) {
+      // Small pines in groups along the crests, outward from the middle,
+      // with gaps between the groups out past the sides of the painting.
+      for (const [line, from, to, k, size, L] of [[mount, -0.1, -xHalf - 0.05, 41, 1, 0.2], [bankL, -0.18, -xHalf - 0.05, 42, 1, 0.2], [bankR, -0.01, -0.13, 43, 1, 0.2], [ridgeR, 0.34, xHalf + 0.05, 44, 1, 0.2], [farR, 0.4, xHalf + 0.05, 45, 0.7, 0.34]]) {
+        const R = chance(k), dir = Math.sign(to - from);
+        for (let x = from + dir * R(0, 0.03); dir * (to - x) > 0; x += dir * R(0.035, 0.08)) {
+          if (Math.abs(x) > 0.45 && R(0, 1) < 0.35) continue;
+          for (let n = Math.floor(R(1, 4.5)); n > 0; n--) {
             const px = x + R(-0.014, 0.014), foot = line(px) + (R(0, 1) < 0.5 ? R(0.003, 0.01) : R(0.012, 0.05));
-            if (foot < 0.97) pine(px, foot, R(0.022, 0.04));
+            if (foot < 0.97) conifer(LD, px, foot, R(0.022, 0.04) * size, L);
           }
         }
       }
     }
 
+    // ---- The middle distance: pillars of rock standing out of the cloud on
+    // either side of the painting, split by cracks and streaked down their
+    // faces, their tops and the edges turned to the sun lit (warm only near
+    // it), with small pines on their tops and shrubs on their ledges. The
+    // farther are paler, and each rank of them is veiled in mist below the
+    // nearer one, so that they stand one behind another.
+    const MG = layer(-xHalf - 0.05, 0.34, xHalf + 0.05, yBot + 0.02, FH * 1.6);
+    {
+      const pillars = [];
+      for (const dir of [-1, 1]) { // clusters of a few spires grown together at their feet, with open cloud between the clusters
+        const R = chance(dir < 0 ? 31 : 32);
+        for (let x = dir * R(0.52, 0.66); Math.abs(x) - 0.2 < xHalf; x += dir * R(0.38, 0.62)) {
+          const far = R(0, 1), spread = R(0.05, 0.14), top = R(0.4, 0.56);
+          pillars.push({ halo: true, x, top, spread, far: far + 0.2 });
+          for (let n = Math.floor(R(2, 5)); n > 0; n--) {
+            const u = R(-1, 1), P = { x: x + u * spread, top: top + 0.1 * u * u + R(0, 0.05), half: R(0.024, 0.05), far: clamp01(far + R(-0.12, 0.12)), lean: R(-0.06, 0.06), salt: Math.floor(R(1, 999)), pines: [], shrubs: [] };
+            for (let k = Math.floor(R(1, 4)); k > 0; k--) P.pines.push([R(-0.75, 0.75), R(0.026, 0.05)]);
+            for (let k = Math.floor(R(1, 5)); k > 0; k--) P.shrubs.push([R(0, 1) < 0.5 ? -1 : 1, R(0.04, 0.3), R(0.006, 0.012)]);
+            pillars.push(P);
+          }
+        }
+      }
+      pillars.sort((a, b) => b.far - a.far); // the farthest first
+      const veil = (level) => stamp(MG, -xHalf - 0.05, 0.6, xHalf + 0.05, yBot + 0.02, (x, y) => { // mist over the feet of the ranks behind
+        put[0] = 0.72; put[1] = 0; put[2] = 0;
+        return 0.3 * smooth(0.66, 0.86, y + 0.06 * (noise(x * 6 + level * 9, y * 3) - 0.5)) * smooth(0.36, 0.48, Math.abs(x));
+      });
+      let rank = 1;
+      for (const { halo, x: px, top, half, spread, far, lean, salt, pines, shrubs } of pillars) {
+        while (far < rank - 0.34) veil((rank -= 0.34));
+        if (halo) { // mist behind a cluster, so that it stands clear of the ridges behind it
+          stamp(MG, px - spread - 0.2, top - 0.08, px + spread + 0.2, top + 0.35, (x, y) => {
+            put[0] = 0.75; put[1] = 0; put[2] = 0;
+            return 0.75 * smooth(spread + 0.2, spread * 0.5, Math.abs(x - px)) * smooth(top - 0.08, top + 0.02, y) * (1 - smooth(top + 0.2, top + 0.35, y)) * (0.7 + 0.6 * (noise(x * 18, y * 9) - 0.5));
+          });
+          continue;
+        }
+        const base = lerp(0.17, 0.38, far), toward = Math.sign(SUN[0] - px), warm = 0.5 * Math.exp(-Math.abs(px - SUN[0]) / 0.6);
+        const mid = (y) => px + lean * (y - top), wide = (y, s) => half * (1 + 1.6 * smooth(top, top + 0.4, y)) * (0.8 + 0.4 * noise(y * 26 + salt, s));
+        const crown = (x) => top + 0.25 * half * ((x - px) / half) ** 2 + 0.005 * (noise(x * 140, salt) - 0.5);
+        const reach = half * 2.2 + Math.abs(lean) * (yBot - top);
+        stamp(MG, px - reach, top - 0.02, px + reach, yBot + 0.02, (x, y) => {
+          const c = mid(y), l = c - wide(y, 1), r = c + wide(y, 2), lip = y - crown(x), e = Math.min(x - l, r - x, lip);
+          if (e < -1 / MG.res) return 0;
+          const sun = toward < 0 ? (r - x) / (r - l) : (x - l) / (r - l); // 1 at the edge toward the sun
+          const streak = noise(x * 110 + 4 * noise(y * 9, salt), y * 6 + salt) - 0.5, crack = 1 - smooth(0.015, 0.05, Math.abs(noise(x * 70 + salt, y * 2.5) - 0.5));
+          const shine = smooth(0.6, 0.95, sun) * (1 - smooth(0, 0.2, lip));
+          put[0] = base + 0.26 * shine + 0.1 * streak - 0.08 * crack + 0.16 * (1 - smooth(0, 0.008, lip)) + 0.16 * smooth(top + 0.2, top + 0.55, y);
+          put[1] = warm * shine; put[2] = lip < 0.007 ? LEDGE : ROCK;
+          return clamp01(e * MG.res + 0.5);
+        });
+        for (const [u, tall] of pines) { const x = px + u * half; conifer(MG, x, crown(x) + 0.004, tall * (1.15 - 0.35 * far), base - 0.14); }
+        for (const [side, down, r] of shrubs) {
+          const y = top + down, x = mid(y) + side * wide(y, side < 0 ? 1 : 2);
+          stamp(MG, x - r * 1.6, y - r * 1.3, x + r * 1.6, y + r * 1.3, (sx, sy) => {
+            put[0] = base - 0.1 + 0.06 * (noise(sx * 200, sy * 90) - 0.5); put[1] = 0; put[2] = LEAF;
+            return clamp01((1 - Math.hypot((sx - x) / (r * 1.4), (sy - y) / r) - 0.4 * (noise(sx * 150, sy * 150) - 0.5)) * r * MG.res);
+          });
+        }
+      }
+    }
+
+    // ---- Below: a sea of cloud, rank on rank of billows along lines that
+    // rise and fall, each rank nearer, lower and bigger than the one behind.
+    // A rank's crest is big rounded caps with smaller ones heaped on them; it
+    // is white along the crest (a little warm toward the sun) and greys going
+    // down toward the crest of the rank in front, so that every crest shows.
+    // Above the foot of the painting each rank ends in a rounded cap short of
+    // the river's valley, the nearer ranks reaching nearer the river, and goes
+    // on behind the cliff. It drifts slowly right.
+    const SE = layer(-xHalf - SEA_DRIFT * LENGTH - 0.1, 0.66, xHalf + 0.1, yBot + 0.02, FH * 1.2);
+    {
+      const x0 = SE.x0, x1 = SE.x0 + SE.w / SE.res, big = new Float32Array(SE.w), cap = new Float32Array(SE.w);
+      const heap = (to, at, w, tall, on) => { // a rounded cap `tall` high and w either side of `at`, standing on the profile `on` there
+        const base = on ? on[Math.min(SE.w - 1, Math.max(0, Math.floor((at - x0) * SE.res)))] * 0.92 : 0;
+        for (let i = Math.max(0, Math.floor((at - w - x0) * SE.res)); i <= Math.min(SE.w - 1, Math.ceil((at + w - x0) * SE.res)); i++) {
+          const q = (x0 + (i + 0.5) / SE.res - at) / w;
+          if (q > -1 && q < 1) to[i] = Math.max(to[i], base + tall * Math.sqrt(1 - q * q));
+        }
+      };
+      for (let rank = 0, line = 0.74, gap = 0.042; line - 2 * gap < yBot + 0.02; rank++, line += gap, gap *= 1.32) {
+        big.fill(0); // how high the caps stand over the rank's line, in each column of texels
+        for (const dir of [-1, 1]) { // outward from the middle, each side on its own stream of chance
+          const R = chance(60 + rank * 2 + (dir > 0));
+          for (let x = dir * R(0, gap); dir < 0 ? x > x0 - gap : x < x1 + gap; x += dir * gap * R(0.9, 1.7)) heap(big, x, gap * R(0.55, 1.05), gap * R(0.3, 0.75), null);
+        }
+        cap.set(big);
+        for (const dir of [-1, 1]) {
+          const R = chance(90 + rank * 2 + (dir > 0));
+          for (let x = dir * R(0, gap); dir < 0 ? x > x0 - gap : x < x1 + gap; x += dir * gap * R(0.25, 0.55)) heap(cap, x, gap * R(0.14, 0.3), gap * R(0.1, 0.26), big);
+        }
+        const end = -0.42 + 0.045 * rank, gone = line < 1.06; // where the rank stops short of the valley, and whether it does
+        stamp(SE, x0, line - 2 * gap - 0.03, x1, yBot + 0.02, (x, y) => {
+          const i = Math.min(SE.w - 1, Math.max(0, Math.floor((x - x0) * SE.res)));
+          const away = gone ? smooth(end - 0.07, end, x) * (1 - smooth(0.0, 0.07, x)) : 0; // 1 in the gap: the cap drops away to the rank's foot
+          if (gone && x > end && x < 0) return 0;
+          const crest = line + (rank ? 0.04 : 0.08) * (noise(x * 2.4 + rank * 7.3, rank + seed * 3) - 0.5) - cap[i] * (1 - away) + gap * 0.8 * away, d = y - crest;
+          if (d < -1 / SE.res) return 0;
+          const shade = smooth(0, gap * 1.1, d) ** 1.3;
+          put[0] = 0.86 - 0.24 * shade + 0.025 * (noise(x * 45, y * 45) - 0.5); put[1] = 0.45 * Math.exp(-Math.abs(x - SUN[0]) / 0.4) * (1 - smooth(0, 0.3, shade)); put[2] = shade < 0.12 ? CREST : CLOUD;
+          return clamp01(d * SE.res + 0.5);
+        });
+      }
+    }
+
     // ---- The cliff and its pine, on the nearest layer (the figure sitting
-    // on the cliff is drawn over it each frame, further down).
-    const SB = layer(-0.08, 0.08, 0.36, 1.02, FH * 1.6);
+    // on the cliff is drawn over it each frame, further down), with rocks in
+    // the near corners of a wide screen.
+    const SB = layer(Math.min(-0.08, -xHalf - 0.07), 0.08, Math.max(0.36, xHalf + 0.07), Math.max(1.02, yBot + 0.02), FH * 1.6);
     {
       const R = chance(3);
       const faceX = (y) => across(FACE, y, 1) + 0.014 * (noise(y * 30, 3) - 0.5) + 0.005 * (noise(y * 90, 4) - 0.5);
@@ -471,6 +646,29 @@ const GoldRibbon = (() => {
       for (let i = 0; i < 9; i++) blobs.push([R(0.18, 0.27), R(0.49, 0.52), R(0.008, 0.016)]);
       for (let x = 0.02; x < 0.26; x += R(0.015, 0.03)) blobs.push([x, R(0.86, 0.94), R(0.012, 0.026)]);
       for (let i = 0; i < 7; i++) blobs.push([R(0.04, 0.2), R(0.6, 0.84), R(0.006, 0.012)]);
+      // the rocks in the near corners, where the screen has room for them
+      // beside the painting: dark and cracked, their rims lit and the slopes
+      // turned to the sun paler, with shrubs along their tops and small pines
+      const corner = (x0, x1, shape, k) => {
+        const Rk = chance(k), pts = shape.map(([u, y]) => [lerp(x0, x1, u), y]);
+        const topY = (x) => across(pts, x, 0) + 0.014 * (noise(x * 22, k) - 0.5) + 0.005 * (noise(x * 90, k + 1) - 0.5);
+        stamp(SB, x0, Math.min(...shape.map(([, y]) => y)) - 0.02, x1, SB.y0 + SB.h / SB.res, (x, y) => {
+          const lip = y - topY(x);
+          if (lip < -1 / SB.res) return 0;
+          const face = clamp01(Math.sign(SUN[0] - x) * (topY(x + 0.01) - topY(x - 0.01)) * 125); // how squarely its slope is turned to the sun
+          const block = noise(x * 26 + 2 * noise(y * 6, k), y * 5 + k), crack = 1 - smooth(0.012, 0.04, Math.abs(noise(x * 40 + k, y * 3.5) - 0.5));
+          if (lip < 0.01) { put[0] = 0.4 + 0.1 * face + 0.05 * (noise(x * 120, k) - 0.5) - 0.2 * smooth(0.005, 0.01, lip); put[2] = LEDGE; }
+          else { put[0] = 0.13 + 0.25 * smooth(0.36, 0.62, block) + 0.14 * face * (1 - smooth(0.02, 0.12, lip)) - 0.07 * crack + 0.05 * (noise(x * 140, y * 40) - 0.5); put[2] = ROCK; }
+          put[1] = 0;
+          return clamp01(lip * SB.res + 0.5);
+        });
+        for (let x = x0 + Rk(0, 0.03); x < x1; x += Rk(0.02, 0.06)) if (topY(x) < 1.06) blobs.push([x, topY(x) + Rk(-0.004, 0.012), Rk(0.008, 0.02)]);
+        for (let n = Math.floor(Rk(1, 4)); n > 0; n--) { const x = lerp(x0, x1, Rk(0.15, 0.75)); conifer(SB, x, topY(x) + 0.006, Rk(0.03, 0.055), 0.12); }
+      };
+      if (xHalf > 0.62) {
+        corner(-xHalf - 0.07, -Math.max(0.56, xHalf - 0.42), [[0, 0.83], [0.3, 0.79], [0.55, 0.84], [0.8, 0.93], [1, 1.12]], 61);
+        corner(Math.max(0.52, xHalf - 0.36), xHalf + 0.07, [[0, 1.12], [0.3, 0.9], [0.6, 0.8], [0.85, 0.81], [1, 0.85]], 62);
+      }
       for (const [bx, by, r] of blobs) {
         const rx = r * 1.2, ry = r * 0.85, tone0 = R(0.14, 0.24);
         stamp(SB, bx - rx * 1.3, by - ry * 1.3, bx + rx * 1.3, by + ry * 1.3, (x, y) => {
@@ -582,8 +780,8 @@ const GoldRibbon = (() => {
       }
       return out;
     };
-    const cloudMarks = marks(CL, -xHalf - 0.05, xHalf + 0.05, 0.3, 0.45, (m, roll, pick, L, W) => (roll < 0.08 ? [pick < 0.6 ? WAVE : DASH, L + 0.08, Math.min(1, W + 0.15)] : null));
-    const landMarks = marks(LD, -xHalf, xHalf, 0.33, yBot, (m, roll, pick, L, W, x) => {
+    const cloudMarks = marks(CL, -xHalf - 0.05, xHalf + 0.05, yTop, 0.47, (m, roll, pick, L, W) => (roll < 0.08 ? [pick < 0.6 ? WAVE : DASH, L + 0.08, Math.min(1, W + 0.15)] : null));
+    const landMarks = marks(LD, -xHalf, xHalf, 0.3, yBot, (m, roll, pick, L, W, x) => {
       if (m === LIT || m === DIM) return roll < 0.07 ? [x < 0 === (m === LIT) ? BACK : SLASH, m === LIT ? L + 0.08 : L - 0.1, m === LIT ? Math.min(1, W + 0.1) : 0] : null;
       if (m === SLOPE) return roll < 0.07 ? [pick < 0.5 ? SLASH : pick < 0.8 ? BACK : COMMA, L - 0.1, 0] : null;
       if (m === PINE) return roll < 0.5 ? [pick < 0.6 ? CARET : BAR, L - 0.06, 0] : null;
@@ -591,12 +789,21 @@ const GoldRibbon = (() => {
       if (m === GLEAM) return roll < 0.7 ? [pick < 0.5 ? EQ : WAVE, L + 0.08, 1, pick < 0.5 ? DASH : EQ] : null;
       return null;
     });
-    const subjectMarks = marks(SB, -0.08, 0.36, 0.08, 1.02, (m, roll, pick, L) => {
+    const midMarks = marks(MG, -xHalf, xHalf, 0.36, yBot, (m, roll, pick, L) => {
+      if (m === ROCK) return roll < 0.2 ? [pick < 0.5 ? BAR : pick < 0.7 ? BANG : pick < 0.85 ? COLON : SEMI, L > 0.3 ? L - 0.13 : L + 0.13, 0] : null;
+      if (m === LEDGE) return roll < 0.45 ? [pick < 0.6 ? LOW : DASH, L + 0.1, 0] : null;
+      if (m === PINE) return roll < 0.5 ? [pick < 0.6 ? CARET : BAR, L + 0.1, 0] : null;
+      if (m === LEAF) return roll < 0.4 ? [pick < 0.4 ? STAR : pick < 0.7 ? QUOTE : COMMA, L + 0.14, 0] : null;
+      return null;
+    });
+    const seaMarks = marks(SE, -xHalf - 0.05, xHalf + 0.05, 0.68, yBot, (m, roll, pick, L, W) => (m === CREST && roll < 0.18 ? [pick < 0.65 ? WAVE : DASH, L + 0.07, Math.min(1, W + 0.1)] : null));
+    const subjectMarks = marks(SB, -xHalf, xHalf, 0.08, yBot, (m, roll, pick, L) => {
       if (m === ROCK) return roll < 0.2 ? [pick < 0.45 ? BAR : pick < 0.6 ? BANG : pick < 0.75 ? COLON : pick < 0.88 ? SLASH : BACK, L > 0.2 ? L - 0.12 : L + 0.12, 0] : null;
       if (m === LEDGE) return roll < 0.55 ? [pick < 0.5 ? LOW : pick < 0.8 ? DASH : EQ, L + 0.12, 0] : null;
       if (m === LEAF) return roll < 0.5 ? [pick < 0.3 ? STAR : pick < 0.5 ? QUOTE : pick < 0.7 ? SEMI : pick < 0.85 ? COMMA : HIGH, L + 0.16, 0] : null;
       if (m === BARK) return roll < 0.55 ? [pick < 0.7 ? BAR : pick < 0.85 ? OPEN : SHUT, L + (pick < 0.5 ? 0.12 : -0.08), 0] : null;
       if (m === NEEDLE) return roll < 0.62 ? [pick < 0.35 ? STAR : pick < 0.55 ? CARET : pick < 0.75 ? QUOTE : HIGH, L + 0.26, 0, pick < 0.35 ? QUOTE : pick < 0.75 ? HIGH : TICK] : null;
+      if (m === PINE) return roll < 0.5 ? [pick < 0.6 ? CARET : BAR, L + 0.14, 0] : null;
       return null;
     });
     // The limbs are thinner than a cell, so they are drawn as lines as well.
@@ -658,8 +865,9 @@ const GoldRibbon = (() => {
     }
 
     // Per frame: what each half cell shows, as lightness and warmth, and how
-    // much of it is cloud, land, the nearest layer, and mist.
-    const SL = new Float32Array(N), SW = new Float32Array(N), CA = new Float32Array(N), LA = new Float32Array(N), SA = new Float32Array(N), COV = new Float32Array(N);
+    // much of it is cloud, land, mist in the valleys, the middle distance,
+    // the sea of cloud, the nearest layer, and the closing mist.
+    const SL = new Float32Array(N), SW = new Float32Array(N), CA = new Float32Array(N), LA = new Float32Array(N), VA = new Float32Array(N), MA = new Float32Array(N), EA = new Float32Array(N), SA = new Float32Array(N), COV = new Float32Array(N);
     const SM = new Uint8Array(N); // what the nearest layer is, where it covers
     const onFigure = (p, q) => SM[p] === ROBE || SM[p] === HAIR || SM[q] === ROBE || SM[q] === HAIR; // either of two half cells
     const ci = new Int32Array(cols), cf = new Float32Array(cols), hj = new Int32Array(H2), hf = new Float32Array(H2);
@@ -735,38 +943,38 @@ const GoldRibbon = (() => {
         glyph.fill(32); ink.fill(0); bold.fill(0); paint.fill(0); wash.fill(0);
         if (t >= LENGTH) return this; // over: nothing is left on the page
         const s = t * SPEED; // where that is in the story
-        const z = zoom(s), kL = grown(z, LAND), kM = grown(z, VALLEY), kE = grown(z, EDGE);
-        SL.set(skyL); SW.set(skyW); CA.fill(0); LA.fill(0); SA.fill(0); SM.fill(0);
+        const z = zoom(s), kL = grown(z, LAND), kM = grown(z, VALLEY), kG = grown(z, MIDDLE), kS = grown(z, BELOW), kE = grown(z, EDGE);
+        SL.set(skyL); SW.set(skyW);
+        for (const A of [CA, LA, VA, MA, EA, SA, COV, SM]) A.fill(0);
         lay(CL, 1, DRIFT * t, CA, null);
         for (let p = 0; p < N; p++) if (disc[p] > 0) { SL[p] = lerp(SL[p], 0.94, disc[p]); SW[p] = lerp(SW[p], 0.6, disc[p]); } // the small disc shines through the thin cloud
         lay(LD, kL, 0, LA, null);
-        // the mist drifting through the valley: along the foot of the far
-        // peaks, across the valley under the dark mountain, and rising from below
+        // the mist drifting through the valleys: along the foot of the far
+        // peaks, across the valley under the dark mountain, and rising from
+        // below (a broad noise that never repeats breaks up the looping texture)
         for (let h = 0; h < H2; h++) {
           const y = FOCUS[1] + (Y[h] - FOCUS[1]) / kM;
           const band = 0.4 * Math.exp(-(((y - 0.54) / 0.03) ** 2)) + 0.55 * Math.exp(-(((y - 0.64) / 0.05) ** 2)) + 0.6 * smooth(0.84, 1.0, y);
           if (band < 0.02) continue;
           for (let c = 0, p = h * cols; c < cols; c++, p++) {
-            const x = FOCUS[0] + (X[c] - FOCUS[0]) / kM;
-            const a = clamp01(band * (0.25 + 1.7 * (tex((x - FLOW * t) * 90 + 17, y * 260) - 0.35))) * (1 - smooth(0.3, 0.55, Math.abs(x))); // in the valley, not out over the paper
+            const u = FOCUS[0] + (X[c] - FOCUS[0]) / kM - FLOW * t;
+            const a = clamp01(band * (0.25 + 1.7 * (tex(u * 90 + 17, y * 260) - 0.35) + 0.6 * (noise(u * 5 + 3, y * 11) - 0.5)));
             if (a < 0.01) continue;
-            SL[p] += (0.74 - SL[p]) * a; SW[p] *= 1 - a;
+            SL[p] += (0.74 - SL[p]) * a; SW[p] *= 1 - a; VA[p] = a;
           }
         }
+        lay(MG, kG, 0, MA, null);
+        lay(SE, kS, SEA_DRIFT * t, EA, null);
         lay(SB, z, 0, SA, SM);
         figure(z);
-        // the mist at the edges, pressed outward by the push; at the end it
-        // drifts back in from every side, the sun's glow lasting longest in it
+        // at the end the mist drifts in from every side, the sun's glow lasting longest in it
         const closing = clamp01((s - T.close) / (T.thin - T.close)), keepSun = 1 - smooth(T.thin - 0.35, T.thin - 0.05, s);
-        for (let h = 0, p = 0; h < H2; h++) {
+        if (closing > 0) for (let h = 0, p = 0; h < H2; h++) {
           const y = FOCUS[1] + (Y[h] - FOCUS[1]) / kE;
           for (let c = 0; c < cols; c++, p++) {
-            const x = FOCUS[0] + (X[c] - FOCUS[0]) / kE, n = tex(x * 70 + 40, y * 70) - 0.5;
-            let m = Math.max(0.6 * smooth(0.27, 0.66, Math.abs(x - 0.02) + 0.25 * n), smooth(0.06, -0.02, y + 0.1 * n), smooth(0.86, 0.99, y + 0.12 * n));
-            if (closing > 0) {
-              const billow = tex(x * 90 - t * 6, y * 90 + 20) - 0.5 + 0.6 * (tex(x * 220 + 9, y * 220 - t * 9) - 0.5);
-              m = Math.max(m, smooth(0, 0.35, edge[p] + billow - 1.75 + closing * 2.6) * (1 - 0.8 * sunny[p] * keepSun));
-            }
+            const x = FOCUS[0] + (X[c] - FOCUS[0]) / kE;
+            const billow = tex(x * 90 - t * 6, y * 90 + 20) - 0.5 + 0.6 * (tex(x * 220 + 9, y * 220 - t * 9) - 0.5) + 0.2 * (noise(x * 6 + 2, y * 6) - 0.5);
+            const m = smooth(0, 0.35, edge[p] + billow - 1.75 + closing * 2.6) * (1 - 0.8 * sunny[p] * keepSun);
             SL[p] += (MIST_L - SL[p]) * m; SW[p] *= 1 - m; COV[p] = m;
           }
         }
@@ -784,7 +992,8 @@ const GoldRibbon = (() => {
             ink[i] = m.ink;
           }
         };
-        draw(cloudMarks, 1, DRIFT * t, (p, q) => CA[p] > 0.6 && CA[q] > 0.6 && LA[p] < 0.15 && LA[q] < 0.15 && SA[p] < 0.15 && SA[q] < 0.15);
+        const clear = (A, p, q) => A[p] < 0.15 && A[q] < 0.15; // nothing of that layer in front
+        draw(cloudMarks, 1, DRIFT * t, (p, q) => CA[p] > 0.6 && CA[q] > 0.6 && clear(LA, p, q) && clear(MA, p, q) && clear(EA, p, q) && clear(SA, p, q));
         for (const [bx, by, ph] of BIRDS) {
           const c = Math.floor(colOf(bx - 0.003 * t * (1 + ph), 1)), r = Math.floor(rowOf(by + 0.002 * Math.sin(t * 0.9 + ph * 6), 1));
           if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
@@ -792,7 +1001,9 @@ const GoldRibbon = (() => {
           if (COV[p] > 0.45 || SA[p] > 0.2) continue;
           glyph[r * cols + c] = (t / BEAT + ph) % 1 < 0.5 ? VEE : CARET; ink[r * cols + c] = BIRD_INK;
         }
-        draw(landMarks, kL, 0, (p, q) => LA[p] > 0.85 && LA[q] > 0.85 && SA[p] < 0.15 && SA[q] < 0.15);
+        draw(landMarks, kL, 0, (p, q) => LA[p] > 0.85 && LA[q] > 0.85 && VA[p] < 0.45 && VA[q] < 0.45 && clear(MA, p, q) && clear(EA, p, q) && clear(SA, p, q));
+        draw(midMarks, kG, 0, (p, q) => MA[p] > 0.85 && MA[q] > 0.85 && clear(EA, p, q) && clear(SA, p, q));
+        draw(seaMarks, kS, SEA_DRIFT * t, (p, q) => EA[p] > 0.85 && EA[q] > 0.85 && clear(SA, p, q));
         draw(subjectMarks, z, 0, (p, q) => SA[p] > 0.85 && SA[q] > 0.85 && !onFigure(p, q));
         for (const { xs, ys } of limbLines) { // the limbs, as lines of bark
           for (let k = 0; k < xs.length; k++) { sx[k] = colOf(xs[k], z); sy[k] = rowOf(ys[k], z); su[k] = 0; }
@@ -879,8 +1090,9 @@ const GoldRibbon = (() => {
   }
 
   // Play it on the stage. Resolves when it has finished. `seed` changes the
-  // details, not the layout: the sparks, the shrubs, the rock, the pines on
-  // the ridges and the peaks off to the sides of a wide screen; `freezeAt`
+  // details, not the heart of the picture: the sparks, the shrubs, the rock,
+  // the pines, the clouds, and the peaks, spires, billows and corner rocks
+  // that fill the sides of a wide screen; `freezeAt`
   // holds one moment (in seconds) on screen instead of playing. Reduced
   // motion holds the ribbon near its brightest, before it comes apart.
   const film = { length: LENGTH, still: 5.3 / SPEED, createScene };
