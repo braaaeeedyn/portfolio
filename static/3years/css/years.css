@@ -1,0 +1,179 @@
+/* years.css: the three year sections (js/sections/years.js). Every rule sits under .year.
+   Written for a phone first; the wider layout starts at 760px.
+   --acc is the year's accent colour and data-lean the side its header leans to; the script sets both. */
+
+.year {
+  --acc: var(--hot);
+  --gap: 8px;                          /* between the tiles of a run */
+  --run: clamp(22px, 3.4vw, 36px);     /* between two runs */
+  --air: clamp(64px, 10vw, 124px);     /* around a moment, the toy and the header */
+  isolation: isolate;                  /* the layers in here stay under the music disc and the viewer */
+}
+.year > :last-child { margin-bottom: 0; }
+.year .kicker { color: var(--acc); }
+
+/* ---- the marker that sticks to the top edge ---- */
+
+.year .yr-mark { position: sticky; top: 0; z-index: 5; height: 0; pointer-events: none; }
+.year .yr-mark p {
+  position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  padding: 5px 11px; border: 1px dashed var(--pink); border-radius: 999px; background: var(--paper);
+  font-size: 11px; line-height: 1.3; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; color: var(--acc);
+  opacity: 0; translate: 0 -10px; transition: opacity .4s ease, translate .5s var(--ease);
+}
+.year .yr-mark.is-on p { opacity: 1; translate: none; }
+.year .yr-mark b, .year .yr-mark span { text-transform: none; letter-spacing: .04em; }
+.year .yr-mark span { color: var(--pink); }
+
+/* ---- the header ---- */
+
+.year .yr-head { display: grid; row-gap: 12px; justify-items: start; margin-bottom: var(--air); }
+.year .yr-num { position: relative; width: clamp(112px, 31vw, 272px); height: clamp(90px, 25vw, 220px); }
+.year .yr-title { position: relative; width: 100%; height: clamp(56px, 16vw, 150px); }
+.year .yr-meta { display: grid; gap: 4px; }
+.year .yr-meta .kicker { letter-spacing: .12em; }
+.year .yr-count { font-size: 14px; }
+.year .yr-meta .cap { margin-top: 8px; font-size: 16px; }
+.year .yr-rule { position: relative; width: 100%; height: 30px; margin-top: 10px; }
+.year[data-lean="right"] .yr-head { justify-items: end; text-align: right; }
+.year[data-lean="center"] .yr-head { justify-items: center; text-align: center; }
+
+/* ---- every tile, and how it arrives ---- */
+
+.year .yr-tile { border-radius: 5px; }
+
+/* A print: a photo on paper, a little askew. */
+.year .yr-print {
+  position: relative; padding: 6px; background: var(--paper); border: 1px solid var(--petal); border-radius: 4px;
+  rotate: var(--tilt, 0deg); translate: 0 var(--drop, 0px);
+  transition: rotate .5s var(--ease), scale .5s var(--ease);
+}
+.year .yr-print .yr-tile { border-radius: 2px; }
+.year .yr-print:active { scale: .985; }
+
+.year .yr-rise {
+  opacity: 0; translate: 0 calc(var(--drop, 0px) + 18px);
+  transition: opacity .6s ease var(--d, 0ms), translate .8s var(--ease) var(--d, 0ms),
+    transform .5s var(--ease), box-shadow .5s var(--ease), rotate .5s var(--ease), scale .5s var(--ease);
+}
+.year .yr-rise.is-in { opacity: 1; translate: 0 var(--drop, 0px); }
+
+@media (hover: hover) {
+  .year .yr-print:hover { z-index: 2; rotate: 0deg; scale: 1.02; }
+  .year .yr-print .yr-tile:hover { transform: none; box-shadow: none; }
+}
+
+/* ---- a moment: one photo with room around it ---- */
+
+/* --print is the print's width: no taller than most of the screen, however tall the photo (--ar). */
+.year .yr-moment { --print: min(100%, calc(72vh * var(--ar) + 18px)); position: relative; margin-block: var(--air); }
+.year .yr-moment .yr-print { width: var(--print); margin-inline: auto; padding: 8px; }
+/* On a phone the sticker sits on the print's top right corner. */
+.year .yr-sticker {
+  position: absolute; top: -36px; right: calc((100% - var(--print)) / 2 - 8px); z-index: 3;
+  width: 76px; height: 76px; rotate: 9deg;
+}
+.year .yr-words { display: grid; gap: 6px; margin-top: 18px; }
+
+/* ---- rows: justified, every photo whole ----
+   A tile grows in proportion to its own shape (--grow), so the tiles of a row come out one height.
+   The script puts a break after the last tile of each row and says how wide a tile may get
+   (--fit-phone, --fit-wide), one set for a phone and one for wide screens. */
+
+.year .yr-rows {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start;
+  gap: calc(var(--gap) / 2) var(--gap);   /* a break is a row of its own, so the gap between rows comes twice */
+  margin-top: var(--run);
+}
+.year .yr-rows > .yr-tile { flex: var(--grow) 1 0%; min-width: 0; max-width: var(--fit-phone); }
+.year .yr-br { flex: 0 0 100%; height: 0; }
+.year .yr-br.is-wide { display: none; }
+
+/* ---- strip: one row that scrolls sideways, edge to edge of the screen ---- */
+
+.year .yr-strip { --tall: min(300px, 42vh); margin-top: var(--run); }
+.year .yr-track {
+  display: flex; align-items: center; gap: var(--gap);
+  /* Room above and below for a tile to rise and lift without being cut off. */
+  margin-block: -20px; padding-block: 20px;
+  padding-left: max(var(--gutter), calc((100% - var(--wide)) / 2));
+  scroll-padding-left: max(var(--gutter), calc((100% - var(--wide)) / 2));
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.year .yr-track::-webkit-scrollbar { display: none; }
+/* The same room after the last tile as before the first; padding at the end of a scroller is not kept everywhere. */
+.year .yr-track::after { content: ""; flex: none; width: calc(max(var(--gutter), (100vw - var(--wide)) / 2) - var(--gap)); height: 1px; }
+.year .yr-track > .yr-tile { flex: none; width: min(calc(var(--tall) * var(--ar)), 78vw); scroll-snap-align: start; }
+.year .yr-nav { display: none; }
+
+/* ---- scatter: a few prints, loosely ---- */
+
+.year .yr-scatter {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; align-items: center; justify-items: center;
+  margin-top: var(--run); padding-block: 12px;
+}
+.year .yr-scatter > .yr-print { width: calc(var(--k) * 100%); }
+.year .yr-scatter > .yr-print:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(var(--k) * 56%); }
+
+/* ---- mosaic: one large, two small ---- */
+
+.year .yr-mosaic { display: flex; flex-direction: column; align-items: center; gap: var(--gap); margin-top: var(--run); }
+.year .yr-mosaic > .yr-tile { width: 100%; max-width: calc(var(--ar) / .62 * 100%); }
+.year .yr-side { display: flex; align-items: flex-start; gap: var(--gap); width: 100%; }
+.year .yr-side > .yr-tile { flex: var(--grow) 1 0%; min-width: 0; }
+
+/* ---- the toy ---- */
+
+.year .yr-toy { margin-block: var(--air); }
+.year .yr-toy:has(.yr-toy-host:empty) { display: none; }
+.year .yr-ask { margin-bottom: 20px; font-size: 17px; font-weight: 700; text-align: center; color: var(--acc); }
+.year .yr-ask::before, .year .yr-ask::after { content: "· · ·"; margin-inline: .8em; font-weight: 400; color: var(--pink); }
+
+/* ---- wide screens ---- */
+
+@media (min-width: 760px) {
+  .year:not([data-lean="center"]) .yr-head { column-gap: 28px; align-items: end; }
+  .year[data-lean="left"] .yr-head { grid-template: "num title" auto "num meta" auto "rule rule" auto / auto 1fr; }
+  .year[data-lean="right"] .yr-head { grid-template: "title num" auto "meta num" auto "rule rule" auto / 1fr auto; }
+  .year:not([data-lean="center"]) .yr-num { grid-area: num; }
+  .year:not([data-lean="center"]) .yr-title { grid-area: title; }
+  .year:not([data-lean="center"]) .yr-meta { grid-area: meta; }
+  .year:not([data-lean="center"]) .yr-rule { grid-area: rule; }
+
+  /* The print to one side and the sticker and the date in the middle of the room beside it. */
+  .year .yr-moment { --print: min(60%, calc(76vh * var(--ar) + 26px)); display: flex; align-items: center; gap: clamp(28px, 5vw, 72px); }
+  .year .yr-moment.is-flip { flex-direction: row-reverse; }
+  .year .yr-moment .yr-print { flex: none; margin: 0; padding: 12px; }
+  .year .yr-note { display: grid; gap: 20px; justify-items: start; max-width: 36ch; margin-inline: auto; }
+  .year .yr-sticker { position: relative; top: auto; right: auto; width: clamp(120px, 13vw, 180px); height: clamp(120px, 13vw, 180px); rotate: -6deg; }
+  .year .yr-words { margin-top: 0; }
+
+  .year .yr-rows > .yr-tile { max-width: var(--fit-wide); }
+  .year .yr-br.is-phone { display: none; }
+  .year .yr-br.is-wide { display: block; }
+
+  .year .yr-strip { --tall: clamp(340px, 58vh, 540px); }
+
+  .year .yr-scatter { grid-template-columns: repeat(var(--n), 1fr); gap: 22px; max-width: calc(var(--n) * 300px); }
+  .year .yr-scatter > .yr-print:last-child:nth-child(odd) { grid-column: auto; width: calc(var(--k) * 100%); }
+
+  /* --a is the shape of the whole mosaic, so this keeps it under 600px tall. The small photos' column
+     (--f of the width, less the gaps: --g of them) comes out exactly as tall as the large photo. */
+  .year .yr-mosaic { flex-direction: row; align-items: flex-start; max-width: calc(var(--a) * min(66vh, 600px)); }
+  .year .yr-mosaic > .yr-tile { flex: 1 1 0%; width: auto; min-width: 0; max-width: none; }
+  .year .yr-side { flex: none; flex-direction: column; width: calc((100% - var(--gap) * var(--g)) * var(--f)); }
+  .year .yr-side > .yr-tile { flex: none; width: 100%; }
+}
+
+/* Arrows for a strip, where there is a mouse and no finger to drag it with. */
+@media (hover: hover) and (pointer: fine) {
+  .year .yr-nav { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .year .yr-nav[hidden] { display: none; }
+  .year .yr-nav button {
+    width: 44px; height: 44px; border: 1px dashed var(--acc); border-radius: 50%;
+    font-weight: 700; color: var(--acc); transition: background-color .3s ease, opacity .3s ease;
+  }
+  .year .yr-nav button:hover { background: var(--petal); }
+  .year .yr-nav button:disabled { opacity: .3; cursor: default; background: none; }
+}

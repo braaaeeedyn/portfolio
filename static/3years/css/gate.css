@@ -1,0 +1,78 @@
+/* gate.css: the love lock's screen and the film that follows it (js/gate.js).
+   The lock and the film are drawn on .gate-stage; the form is laid over the spot the lock is drawn in. */
+
+#gate {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden;
+  background: var(--night); color: var(--petal);
+  /* A quick second tap must not zoom the page, and a long press must not select the labels. */
+  touch-action: manipulation;
+  -webkit-user-select: none; user-select: none;
+}
+#gate .gate-stage { position: absolute; inset: 0; }
+#gate :focus-visible { outline-color: var(--petal); }
+
+/* Everything sits in the top of the screen, measured from the top, so the iPhone keyboard covering the
+   bottom half moves nothing and hides nothing. */
+#gate .gate-form {
+  position: relative;
+  display: grid; justify-items: center;
+  width: min(340px, 100% - 48px); margin-inline: auto;
+  padding-top: 28px;
+  padding-top: calc(env(safe-area-inset-top) + clamp(24px, 5svh, 48px));
+  text-align: center;
+  transition: opacity .45s ease;
+}
+#gate .gate-form[hidden] { display: none; }
+#gate .gate-form.is-open { opacity: 0; pointer-events: none; }
+
+#gate .gate-lock { display: grid; justify-items: center; width: 100%; cursor: pointer; }
+#gate .gate-spot { display: block; width: 100%; height: 190px; height: clamp(160px, 30svh, 224px); }
+#gate .gate-label { padding: 10px 0 8px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--pink); }
+
+#gate .gate-row { display: flex; gap: 10px; width: 100%; }
+#gate .gate-input {
+  flex: 1; min-width: 0; height: 50px; padding: 0 12px; margin: 0;
+  font: 18px/1 var(--mono); letter-spacing: .14em; text-align: center;
+  color: var(--paper); caret-color: var(--hot);
+  background: var(--night); border: 2px dashed var(--pink); border-radius: 8px;
+  -webkit-appearance: none; appearance: none;
+  -webkit-user-select: text; user-select: text;
+  transition: border-color .3s ease;
+}
+#gate .gate-input:focus { outline: none; border-style: solid; border-color: var(--hot); }
+#gate .gate-go {
+  height: 50px; min-width: 84px; padding: 0 18px; border-radius: 8px;
+  font-size: 16px; letter-spacing: .14em;
+  background: var(--red); color: var(--paper);
+  transition: transform .3s var(--ease), background-color .3s ease;
+}
+#gate .gate-go:active { transform: scale(.95); background: var(--hot); }
+#gate .is-busy .gate-go { background: var(--deep); }
+
+#gate .gate-hint { margin-top: 12px; font-size: 13px; color: var(--pink); }
+#gate .gate-msg { min-height: 1.55em; margin-top: 4px; font-size: 14px; color: var(--paper); }
+
+#gate .gate-row.is-wrong { animation: gate-no .5s var(--ease); }
+@keyframes gate-no {
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+
+/* In the top corner, clear of the browser's bars at the bottom of an iPhone. */
+#gate .gate-skip {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6px); right: calc(env(safe-area-inset-right) + 6px);
+  min-width: 72px; height: 44px;
+  font-size: 13px; letter-spacing: .24em; color: var(--pink);
+  opacity: 0; visibility: hidden;
+  transition: opacity .6s ease, visibility 0s .6s;
+}
+#gate .gate-skip.is-on { opacity: .8; visibility: visible; transition-delay: 0s; }
+
+/* A mouse and a real keyboard: nothing slides up over the page, so the lock can sit in the middle. */
+@media (hover: hover) and (pointer: fine) and (min-height: 620px) {
+  #gate .gate-form { top: 46%; padding-top: 0; transform: translateY(-50%); }
+  #gate .gate-spot { height: 290px; }
+}

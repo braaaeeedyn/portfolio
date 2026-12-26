@@ -1,0 +1,41 @@
+/* closing.css: the end of the page (js/sections/closing.js): the last snapshot beside "Here's to year
+   four" and the heart to hold, then the names and the way back up. */
+
+#closing .wrap { display: flex; flex-direction: column; align-items: center; gap: clamp(56px, 10vh, 96px); text-align: center; }
+#closing .closing-hint { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
+#closing .closing-names { font-size: 13px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--red); }
+
+/* The snapshot and the toast: stacked on a phone, side by side from 900px. */
+#closing .closing-end { width: 100%; display: flex; flex-direction: column; align-items: center; gap: clamp(44px, 8vh, 72px); }
+#closing .closing-snap {
+  width: min(280px, 68vw); padding: 9px 9px 12px; rotate: -2.5deg;
+  background: var(--paper); border: 1.5px dashed var(--pink); border-radius: 10px;
+}
+#closing .closing-toast { width: 100%; display: flex; flex-direction: column; align-items: center; }
+#closing .closing-title { width: min(100%, 520px); }
+#closing .closing-art { position: relative; }
+#closing .closing-hold {
+  position: relative; width: 150px; aspect-ratio: 1.1; margin-block: clamp(20px, 4vh, 36px) 6px;
+  border-radius: 12px; touch-action: pan-y;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+
+/* The shower lies over the whole screen while it lasts and takes no presses. */
+#closing .closing-shower { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+
+#closing .closing-last { display: flex; flex-direction: column; align-items: center; font-size: 13px; color: var(--deep); }
+#closing .closing-top {
+  display: flex; align-items: center; gap: 1ch; min-height: 44px; margin-top: 18px; padding-inline: 18px;
+  border: 1.5px dashed var(--pink); border-radius: 22px; background: var(--paper); color: var(--red);
+  font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+  transition: scale .4s var(--ease), background-color .3s ease;
+}
+#closing .closing-top:active { scale: .95; }
+@media (hover: hover) { #closing .closing-top:hover { background: var(--petal); } }
+
+@media (min-width: 900px) {
+  #closing .closing-end { flex-direction: row; justify-content: center; gap: clamp(56px, 8vw, 120px); }
+  #closing .closing-snap { width: min(340px, 30vw); flex: none; }
+  #closing .closing-toast { width: auto; flex: 0 1 560px; }
+  #closing .closing-hold { width: 180px; }
+}

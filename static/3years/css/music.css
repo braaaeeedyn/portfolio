@@ -1,0 +1,126 @@
+/* music.css: the record in the corner and the player that opens beside it (js/music.js).
+   #music is the record's own square, fixed to the bottom-right corner; the panel hangs off it:
+   above it on a phone, to its left on a wide screen. */
+
+#music {
+  --mu-edge: 12px;
+  --mu-size: 64px;
+  position: fixed; z-index: 50;
+  right: calc(var(--mu-edge) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--mu-edge) + env(safe-area-inset-bottom, 0px));
+  width: var(--mu-size); height: var(--mu-size);
+}
+/* No songs and no playlist: js/music.js adds nothing, and the empty square must not catch presses. */
+#music:empty { display: none; }
+
+/* ---------------------------------------------------------------- the record */
+
+#music .mu-disc {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%;
+  touch-action: manipulation;
+  transition: transform .7s var(--ease);
+}
+#music .mu-disc:active { transform: scale(.92); }
+@media (hover: hover) {
+  #music .mu-disc:hover { transform: scale(1.06) rotate(-5deg); }
+}
+/* Behind the lock and the film there is no record yet; it pops in when the page opens. */
+body.locked #music .mu-disc { transform: scale(0); visibility: hidden; }
+#music .mu-vinyl { position: absolute; inset: 0; }
+
+/* The "play me" tag invites once: it nods three times and leaves by itself, and js/music.js sends it
+   away sooner when she presses the record or scrolls on. It never comes back. */
+#music .mu-tag {
+  position: absolute; right: calc(100% + 4px); top: 50%;
+  padding: 2px 9px; border: 2px solid var(--red); border-radius: 999px;
+  background: var(--paper); color: var(--red);
+  font-size: 12px; line-height: 1.5; white-space: nowrap;
+  transform: translateY(-50%) rotate(-5deg);
+  transition: opacity .3s ease, visibility 0s .3s;
+  animation: mu-nod 2.6s ease-in-out 3, mu-leave .4s ease 8s forwards;
+}
+body.locked #music .mu-tag { animation: none; }   /* the count starts when the page opens */
+#music.is-met .mu-tag { opacity: 0; visibility: hidden; }
+@keyframes mu-nod {
+  50% { transform: translateY(-50%) translateX(-4px) rotate(-2deg); }
+}
+@keyframes mu-leave {
+  to { opacity: 0; visibility: hidden; }
+}
+
+/* ---------------------------------------------------------------- the panel */
+
+#music .mu-panel {
+  position: absolute; right: 0; bottom: calc(100% + 10px);
+  width: min(372px, 100vw - 2 * var(--mu-edge) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px;
+  background: var(--paper); border: 2px solid var(--red); border-radius: 18px;
+  transform-origin: 100% 100%;
+  /* Folded away it keeps its place and stays in the page: Spotify's bar inside must go on playing. */
+  visibility: hidden; opacity: 0; transform: translateY(16px) scale(.94);
+  transition: opacity .25s ease, transform .5s var(--ease), visibility 0s .5s;
+}
+#music.is-open .mu-panel { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+
+/* The row is as tall as two lines of name, the artist and the keys, whatever the song: it never jumps. */
+#music .mu-top { display: flex; align-items: center; gap: 12px; min-height: 104px; }
+#music .mu-cover {
+  position: relative; flex: none; width: clamp(72px, 26vw, 104px); aspect-ratio: 1; overflow: hidden;
+  border-radius: 8px; background: var(--petal); transform: rotate(-2deg);
+}
+#music .mu-side { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+#music .mu-info { min-width: 0; }
+#music .mu-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: 15px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere;
+}
+#music .mu-artist {
+  margin-top: 2px; font-size: 13px; line-height: 1.25; color: var(--deep);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* A song Spotify plays that is not in the list has no cover, name or artist to show. */
+#music.is-bare .mu-cover, #music.is-bare .mu-info { display: none; }
+#music.is-bare .mu-top { min-height: 0; }
+
+#music .mu-keys { display: flex; gap: 6px; }
+#music .mu-key {
+  flex: 0 1 44px; min-width: 0; height: 44px; display: grid; place-items: center;
+  border-radius: 14px; background: var(--petal);
+  touch-action: manipulation;
+  transition: transform .4s var(--ease), opacity .2s ease;
+}
+#music .mu-key:active { transform: scale(.9); }
+#music .mu-key:disabled { opacity: .45; cursor: default; }
+#music .mu-play { flex-basis: 58px; background: var(--red); }
+#music .mu-close { margin-left: auto; background: none; }
+#music .mu-icon { position: relative; width: 26px; height: 26px; }
+
+#music .mu-time { display: flex; align-items: center; gap: 10px; }
+#music .mu-gauge { position: relative; flex: 1; height: 14px; }
+#music .mu-clock { font-size: 12px; line-height: 1; white-space: nowrap; }
+
+#music .mu-note {
+  height: 16px; font-size: 11px; line-height: 16px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#music.is-blocked .mu-note { color: var(--hot); font-weight: 700; }
+
+/* Spotify's own bar. The box holds its height before the bar arrives, so nothing jumps. */
+#music .mu-spotify { height: 80px; border-radius: 12px; background: var(--petal); }
+#music .mu-spotify iframe { display: block; width: 100%; height: 80px; border: 0; border-radius: 12px; }
+#music.is-blocked .mu-spotify { box-shadow: 0 0 0 2px var(--hot); animation: mu-here 1.1s ease-in-out infinite; }
+@keyframes mu-here {
+  50% { box-shadow: 0 0 0 5px var(--pink); }
+}
+
+@media (min-width: 700px) {
+  #music { --mu-edge: 20px; --mu-size: 72px; }
+  #music .mu-panel { right: calc(100% + 14px); bottom: 0; transform: translateX(20px) scale(.94); }
+  #music.is-open .mu-panel { transform: none; }
+}
+
+/* base.css shortens every animation for visitors who asked for less motion; an endless one would
+   then flicker, so this one simply stops. */
+@media (prefers-reduced-motion: reduce) {
+  #music.is-blocked .mu-spotify { animation: none; }
+}

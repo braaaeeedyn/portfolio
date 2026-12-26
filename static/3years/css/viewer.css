@@ -1,0 +1,144 @@
+/* viewer.css: the full-screen dialog that shows the real photo (js/viewer.js).
+   A grid on the dark stage: the counter and the close button on top, the picture in the middle, the
+   look and slideshow buttons underneath on a phone and on top on wider screens, and on wide screens a
+   strip of thumbnails along the bottom. The picture is sized by the script so that all of it fits. */
+
+#viewer {
+  --pad: 10px;            /* room kept clear on each side of the picture; the script reads it */
+  position: fixed; inset: 0; z-index: 200;
+  display: grid;
+  grid-template: "count close" auto "stage stage" minmax(0, 1fr) "tools tools" auto / 1fr auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+  color: var(--blush);
+  outline: none;
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+#viewer[hidden], #viewer [hidden] { display: none !important; }   /* over the display set on buttons below */
+/* While it closes the dialog still takes every press, and does nothing with it. */
+#viewer:not(.is-open) > * { pointer-events: none; }
+#viewer :focus-visible { outline-color: var(--pink); }
+
+/* The dark behind everything. A pull downward thins it, so the page shows through as the picture leaves. */
+#viewer .v-back {
+  position: absolute; inset: 0; z-index: -1;
+  background: var(--night);
+  opacity: 0; transition: opacity .28s ease;
+}
+#viewer.is-open .v-back { opacity: calc(1 - var(--pull, 0) * .75); }
+#viewer.is-pulling .v-back { transition: none; }
+
+#viewer .v-count, #viewer .v-close, #viewer .v-tools, #viewer .v-strip,
+#viewer .v-prev, #viewer .v-next, #viewer .v-cap {
+  opacity: 0; transition: opacity .28s ease;
+}
+#viewer.is-open .v-count, #viewer.is-open .v-close, #viewer.is-open .v-tools, #viewer.is-open .v-strip,
+#viewer.is-open .v-prev, #viewer.is-open .v-next, #viewer.is-open .v-cap {
+  opacity: calc(1 - var(--pull, 0) * 4);
+}
+
+/* ---------------------------------------------------------------- the picture */
+
+#viewer .v-stage { grid-area: stage; position: relative; }
+#viewer .v-track { position: absolute; inset: 0; will-change: transform; }
+#viewer .v-slide {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+#viewer .v-frame {
+  position: relative; flex: none; overflow: hidden;
+  border-radius: 6px; background: rgb(255 211 222 / .07);
+}
+#viewer .v-chars, #viewer .v-real { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The real photo or clip lies over its characters and fades in when they have developed; it goes
+   faster than it comes, so holding a finger down answers at once. */
+#viewer .v-real { opacity: 0; transition: opacity .15s ease; pointer-events: none; -webkit-user-drag: none; }
+#viewer .v-frame.is-real .v-real { opacity: 1; transition-duration: .4s; }
+
+/* A file that would not come, after three tries. */
+#viewer .v-frame.is-lost::after {
+  content: "this one would not load"; position: absolute; inset: auto 0 0; padding: 10px;
+  background: var(--night); font-size: 12px; text-align: center; color: var(--petal);
+}
+
+#viewer .v-cap {
+  flex: none; width: min(100%, 48ch); padding: 12px 20px 0;
+  text-align: center;
+}
+#viewer .v-date { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--pink); }
+
+/* ---------------------------------------------------------------- around it */
+
+#viewer .v-count {
+  grid-area: count; align-self: center; padding-left: 18px;
+  font-size: 13px; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--petal);
+}
+
+#viewer .v-close, #viewer .v-tools button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 18px;
+  border: 1.5px dashed rgb(255 143 176 / .7); border-radius: 999px;
+  font-size: 13px; letter-spacing: .06em; white-space: nowrap;
+  transition: opacity .28s ease, transform .3s var(--ease), background-color .2s ease, border-color .2s ease;
+}
+#viewer .v-tools button { min-width: 14ch; }
+#viewer .v-close {
+  grid-area: close; margin: 8px 10px;
+  background: var(--red); border: 1.5px solid var(--red); color: var(--paper);
+}
+#viewer .v-tools {
+  grid-area: tools;
+  display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px 12px;
+}
+#viewer.is-single .v-tools { justify-content: center; }
+#viewer.is-single .v-count, #viewer.is-single .v-show { display: none; }
+
+#viewer .v-prev, #viewer .v-next { display: none; }
+
+#viewer .v-strip {
+  grid-area: strip; position: relative;
+  display: flex; gap: 6px; padding: 4px 16px 14px;
+  overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none;
+}
+#viewer .v-strip::-webkit-scrollbar { display: none; }
+#viewer .v-thumb {
+  position: relative; flex: none; width: 60px; height: 60px; overflow: hidden;
+  border-radius: 4px; background: rgb(255 211 222 / .1);
+  opacity: .45; transition: opacity .2s ease, transform .3s var(--ease);
+}
+/* Auto margins centre a short strip and give way when a long one has to scroll. */
+#viewer .v-thumb:first-child { margin-left: auto; }
+#viewer .v-thumb:last-child { margin-right: auto; }
+#viewer .v-thumb[aria-current] { opacity: 1; outline: 2px solid var(--hot); outline-offset: 2px; }
+
+#viewer .v-close:active, #viewer .v-tools button:active, #viewer .v-thumb:active { transform: scale(.95); }
+
+@media (min-width: 600px) {
+  #viewer { grid-template: "count tools close" auto "stage stage stage" minmax(0, 1fr) "strip strip strip" auto / 1fr auto 1fr; }
+  #viewer .v-stage { margin-block: 4px 16px; }
+  #viewer .v-tools { padding: 8px 0; }
+  #viewer .v-close { justify-self: end; }
+}
+
+/* A mouse gets arrows at the sides, and the picture keeps clear of them. */
+@media (hover: hover) and (pointer: fine) {
+  #viewer { --pad: 88px; }
+  #viewer:not(.is-single) .v-prev, #viewer:not(.is-single) .v-next {
+    grid-area: stage; align-self: center; z-index: 1;
+    display: grid; place-items: center; width: 56px; height: 72px; margin-inline: 16px;
+    border-radius: 12px;
+    font-size: 30px; font-weight: 700; color: var(--pink);
+    transition: opacity .28s ease, transform .3s var(--ease), color .2s ease;
+  }
+  #viewer .v-prev { justify-self: start; }
+  #viewer .v-next { justify-self: end; }
+  #viewer .v-prev:hover { color: var(--paper); transform: translateX(-3px); }
+  #viewer .v-next:hover { color: var(--paper); transform: translateX(3px); }
+  #viewer .v-prev:active, #viewer .v-next:active { transform: scale(.9); }
+  #viewer .v-tools button:hover { transform: translateY(-1px); background: rgb(255 143 176 / .16); border-color: var(--pink); }
+  #viewer .v-close:hover { transform: translateY(-1px); background: var(--hot); border-color: var(--hot); }
+  #viewer .v-thumb:hover { opacity: .9; transform: translateY(-2px); }
+  #viewer .v-thumb[aria-current]:hover { opacity: 1; }
+}

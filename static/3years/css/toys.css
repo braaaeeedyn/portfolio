@@ -1,0 +1,90 @@
+/* toys.css: the three things to play with inside the year sections (js/toys.js): the pile of prints,
+   the film strip and the scratch-off hearts. Every toy's element also carries the class "toy". */
+
+.toy { position: relative; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+.toy .toy-bar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; }
+.toy .toy-count { min-width: 8ch; text-align: center; font-size: 13px; letter-spacing: .08em; color: var(--deep); }
+.toy .toy-btn {
+  min-width: 44px; min-height: 44px; padding: 0 18px;
+  border: 1.5px solid var(--red); border-radius: 10px;
+  color: var(--red); font-size: 13px; letter-spacing: .06em; white-space: nowrap;
+  transition: background-color .25s ease, color .25s ease, transform .25s var(--ease);
+}
+.toy .toy-btn:active { background: var(--red); color: var(--paper); transform: translateY(1px); }
+@media (hover: hover) {
+  .toy .toy-btn:hover:not(:active) { background: var(--petal); }
+}
+
+/* ---- the pile of prints ---- */
+
+/* The stack reaches the edges of a phone's screen, so a print thrown aside leaves by the screen's edge. */
+.toy-pile .stack {
+  position: relative; z-index: 1; display: grid; place-items: center;
+  margin-inline: calc(-1 * var(--gutter)); padding-block: 34px 30px;
+  overflow-x: clip;
+}
+.toy-pile .print {
+  grid-area: 1 / 1; display: block; width: min(320px, 66%); padding: 12px 12px 0;
+  background: var(--paper); border: 1px solid var(--pink); border-radius: 3px;
+  touch-action: pan-y; cursor: grab;
+  transition: transform .5s var(--ease), opacity .3s ease;
+}
+.toy-pile .print.is-held { transition: none; cursor: grabbing; }
+.toy-pile .art { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: var(--petal); }
+.toy-pile .art canvas.ascii { opacity: 0; transition: opacity .35s ease; }
+.toy-pile .art.is-painted canvas.ascii { opacity: 1; }
+.toy-pile .note { display: grid; place-items: center; height: 54px; padding-inline: 2px; font-size: 12px; line-height: 1.3; color: var(--wine); }
+.toy-pile .note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+@media (min-width: 720px) {
+  .toy-pile .print { padding: 14px 14px 0; }
+  .toy-pile .note { height: 62px; font-size: 13px; }
+}
+
+/* ---- the film strip ---- */
+
+.toy-reel .film {
+  position: relative; height: clamp(220px, 62vw, 340px);
+  margin-inline: calc(-1 * var(--gutter));
+  background: var(--wine); overflow: hidden; overflow: clip;
+  touch-action: pan-y; cursor: grab;
+}
+.toy-reel .film:active { cursor: grabbing; }
+.toy-reel .holes { position: absolute; left: 0; top: 0; height: var(--band); pointer-events: none; }
+.toy-reel .holes + .holes { top: auto; bottom: 0; }
+.toy-reel .frame {
+  position: absolute; left: 0; top: var(--band); width: var(--frame); height: calc(100% - 2 * var(--band));
+  overflow: hidden; border-radius: 3px; background: var(--night);
+  touch-action: pan-y; cursor: inherit;
+}
+.toy-reel .frame canvas.ascii { opacity: 0; transition: opacity .35s ease; }
+.toy-reel .frame.is-painted canvas.ascii { opacity: 1; }
+.toy-reel .frame:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+/* ---- the scratch-off hearts ---- */
+
+.toy-scratch { --per: var(--narrow); --gap: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 18px var(--gap); }
+.toy-scratch .card { display: grid; gap: 4px; width: calc((100% - (var(--per) - 1) * var(--gap)) / var(--per)); max-width: 156px; }
+.toy-scratch .heart { position: relative; aspect-ratio: 1; rotate: var(--tilt); transition: scale .4s var(--ease); }
+.toy-scratch .photo, .toy-scratch .foil { position: absolute; inset: 0; }
+/* Only the foil holds on to a finger, and only inside the heart: around it the page still scrolls. */
+.toy-scratch .foil {
+  touch-action: none; cursor: grab; transition: transform .7s var(--ease), opacity .5s ease;
+  clip-path: polygon(50% 99%, 32% 85%, 18% 70%, 7% 56%, 1% 43%, 0% 30%, 3% 19%, 10% 9%, 18% 4%, 28% 2%, 37% 5%, 45% 12%, 50% 23%, 55% 12%, 63% 5%, 72% 2%, 82% 4%, 90% 9%, 97% 19%, 100% 30%, 99% 43%, 93% 56%, 82% 70%, 68% 85%);
+}
+.toy-scratch .card.is-open .foil { transform: translateY(38%) rotate(14deg); opacity: 0; pointer-events: none; }
+.toy-scratch .card.is-open .heart { cursor: pointer; }
+.toy-scratch .card.is-open .heart:active { scale: .96; }
+.toy-scratch .tag {
+  position: absolute; left: 50%; top: 44%; translate: -50% -50%; rotate: -7deg;
+  padding: 3px 8px; border: 1px solid var(--red); border-radius: 3px;
+  background: var(--paper); color: var(--red); font-size: 11px; letter-spacing: .08em; white-space: nowrap;
+  pointer-events: none;
+}
+.toy-scratch .toy-btn { padding: 0; border: 0; font-size: 12px; text-decoration: underline dotted; text-underline-offset: 5px; }
+
+@media (min-width: 720px) {
+  .toy-scratch { --per: var(--wide); --gap: 26px; row-gap: 28px; }
+  .toy-scratch .card { max-width: 210px; }
+}

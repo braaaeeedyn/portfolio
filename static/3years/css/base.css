@@ -1,0 +1,78 @@
+/* base.css: colours, type and the few shared pieces every section uses.
+   The colours live here only; js/theme.js reads them from these variables. */
+
+:root {
+  --blush: #ffeef2;   /* the page */
+  --paper: #fff8f9;   /* cards, panels */
+  --petal: #ffd3de;   /* soft pink: tile backs, rules */
+  --pink:  #ff8fb0;   /* mid pink */
+  --hot:   #ff3d7f;   /* hot pink accent */
+  --red:   #e0193f;   /* main red */
+  --deep:  #a30d2d;   /* deep red */
+  --wine:  #4a0a1b;   /* text */
+  --night: #1f040b;   /* the dark stage behind the lock and the present */
+  --gold:  #ffcf6b;   /* the light from the box; use sparingly */
+
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif;
+
+  --gutter: clamp(16px, 4vw, 40px);
+  --wide: 1120px;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--blush);
+  color: var(--wine);
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body { margin: 0; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; }
+body.locked { overflow: hidden; height: 100vh; height: 100dvh; }
+
+h1, h2, h3, p, figure { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+img, canvas, video { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 4px; }
+::selection { background: var(--hot); color: #fff; }
+
+#site > section { position: relative; padding-block: clamp(72px, 14vh, 150px); }
+.wrap { width: min(var(--wide), 100% - 2 * var(--gutter)); margin-inline: auto; }
+
+/* Readable only by screen readers: the real words behind a heading drawn in characters. */
+.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* A canvas painted by js/ascii.js fills its host. */
+canvas.ascii { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* A photo tile (js/lib.js mountPhoto). The host needs a width; its height comes from the photo. */
+.ph {
+  position: relative; display: block; overflow: hidden; cursor: pointer;
+  background: var(--petal); border-radius: 6px;
+  transition: transform .5s var(--ease), box-shadow .5s var(--ease);
+}
+.ph canvas.ascii { opacity: 0; transition: opacity .6s ease; }
+.ph.is-painted canvas.ascii { opacity: 1; }
+@media (hover: hover) {
+  .ph:hover { transform: translateY(-3px); box-shadow: 0 10px 24px -12px rgb(163 13 45 / .55); }
+}
+.ph:active { transform: scale(.985); }
+
+.kicker { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--red); }
+.cap { font-size: 14px; color: var(--wine); max-width: 46ch; text-wrap: pretty; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}

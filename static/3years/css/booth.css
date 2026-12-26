@@ -1,0 +1,109 @@
+/* booth.css: the photobooth section (js/sections/booth.js): the heading, the machine and its button,
+   and the line of printed strips. On a phone the line is one row that scrolls sideways; from 760 px
+   it wraps and centres. */
+
+#booth {
+  --mw: min(300px, 82vw);            /* the machine's width; the slot's place is worked out from it */
+  --shot-h: min(380px, 46vh);        /* the tallest and widest a clip is shown */
+  --shot-w: min(250px, 64vw);
+  --gap: 26px;
+}
+
+#booth .booth-head { display: grid; justify-items: center; gap: 14px; text-align: center; }
+#booth .booth-title { position: relative; width: min(100%, 720px); height: clamp(56px, 16vw, 120px); }
+
+#booth .booth-machine {
+  position: relative; width: var(--mw); aspect-ratio: 300 / 330;
+  margin: clamp(24px, 5vw, 44px) auto 0;
+}
+#booth .booth-art { position: absolute; inset: 0; }
+
+#booth .booth-go {
+  position: absolute; left: 60%; top: 45.5%; width: 28.7%; height: 19.4%;
+  border-radius: 14px; background: var(--red); color: var(--paper);
+  font-size: 15px; font-weight: 700; letter-spacing: .04em;
+  box-shadow: 0 5px 0 var(--deep);
+  touch-action: manipulation;        /* pressed again and again: no double-tap zoom */
+  transition: transform .15s var(--ease), box-shadow .15s var(--ease), background-color .3s, color .3s;
+}
+#booth .booth-go:active,
+#booth .booth-go.is-busy,
+#booth .booth-go:disabled { transform: translateY(4px); box-shadow: 0 1px 0 var(--deep); }
+#booth .booth-go:disabled { background: var(--petal); color: var(--deep); cursor: default; }
+
+/* The line of strips. It reaches up over the foot of the machine as far as the slot, so a strip
+   coming out of the slot is already inside it (a row that scrolls sideways clips what is above it). */
+#booth .booth-tray {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-start; gap: var(--gap);
+  list-style: none;
+  margin: calc(var(--mw) * -.17) calc(var(--gutter) * -1) 0;
+  padding: calc(var(--mw) * .17 + 42px) var(--gutter) 30px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+#booth .booth-tray::-webkit-scrollbar { display: none; }
+#booth .booth-tray > li { position: relative; flex: none; scroll-snap-align: center; }
+#booth .booth-tray > li:first-child { margin-left: auto; }
+#booth .booth-tray > li:last-child { margin-right: auto; }
+
+/* Every strip carries its own stretch of the line and its own peg, so the line is whole however the
+   strips wrap. The second `content` keeps screen readers from reading the ornaments out. */
+#booth .booth-tray > li::before {
+  content: "------------------------------------------------------------";
+  content: "------------------------------------------------------------" / "";
+  position: absolute; top: -15px; left: calc(var(--gap) / -2); right: calc(var(--gap) / -2);
+  overflow: hidden; white-space: nowrap;
+  font-size: 12px; line-height: 1; color: var(--pink); pointer-events: none;
+}
+#booth .booth-tray > li:first-child::before { left: -44px; }
+#booth .booth-tray > li:last-child::before { right: -44px; }
+#booth .booth-tray > li::after {
+  content: "<3";
+  content: "<3" / "";
+  position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+  padding: 0 4px; background: var(--blush);
+  font-size: 13px; font-weight: 700; line-height: 1; color: var(--red);
+  transition: opacity .3s; pointer-events: none;
+}
+#booth .booth-tray > li.is-printing { z-index: 1; }       /* over the strips it flies past */
+#booth .booth-tray > li.is-printing::after { opacity: 0; }
+
+#booth .booth-strip {
+  display: block; padding: 7px 7px 0;
+  background: var(--paper); border: 1px solid var(--petal); border-radius: 3px;
+  box-shadow: 3px 4px 0 var(--petal);
+  transform: rotate(var(--tilt)); transform-origin: 50% 0;
+  touch-action: manipulation;
+  transition: transform .5s var(--ease);
+}
+@media (hover: hover) {
+  #booth .booth-strip:hover { transform: rotate(0deg) translateY(-3px); }
+}
+#booth .booth-strip:active { transform: rotate(var(--tilt)) scale(.98); }
+
+#booth .booth-shot {
+  position: relative; display: block;
+  width: min(var(--shot-w), var(--shot-h) * var(--ar)); aspect-ratio: var(--ar);
+  background: var(--petal);
+}
+#booth .booth-stamp {
+  display: flex; justify-content: space-between;
+  padding: 5px 1px 6px;
+  font-size: 11px; line-height: 1.4; letter-spacing: .04em; color: var(--red);
+}
+
+#booth .booth-note { text-align: center; font-size: 13px; color: var(--deep); }
+
+@media (min-width: 760px) {
+  #booth { --mw: 340px; --shot-h: 300px; --shot-w: 300px; --gap: 34px; }
+  #booth .booth-tray {
+    flex-wrap: wrap; justify-content: center; row-gap: 60px;
+    margin-inline: 0; padding-inline: 0; overflow: visible;
+  }
+  #booth .booth-tray > li:first-child,
+  #booth .booth-tray > li:last-child { margin-inline: 0; }
+  #booth .booth-tray > li::before { font-size: 13px; }
+  #booth .booth-tray > li::after { font-size: 15px; }
+}
